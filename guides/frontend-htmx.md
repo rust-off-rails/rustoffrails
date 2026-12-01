@@ -34,8 +34,8 @@ os=$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/'); arch=$(uname -m | sed 's/
 asset="tailwindcss-$os-$arch"                    # macos-arm64, macos-x64, linux-x64, linux-arm64 (-musl variants exist for Alpine)
 base="https://github.com/tailwindlabs/tailwindcss/releases/download/$TAILWIND_VERSION"
 bin/tailwindcss --help 2>/dev/null | grep -q "${TAILWIND_VERSION#v}" && exit 0   # already the pinned version
-curl -sSLf "$base/$asset" -o bin/tailwindcss && chmod +x bin/tailwindcss
-curl -sSLf "$base/sha256sums.txt" | grep "/$asset\$" | awk '{print $1"  bin/tailwindcss"}' | shasum -a 256 -c -
+curl -sSLf --retry 4 --retry-all-errors "$base/$asset" -o bin/tailwindcss && chmod +x bin/tailwindcss
+curl -sSLf --retry 4 --retry-all-errors "$base/sha256sums.txt" | grep "/$asset\$" | awk '{print $1"  bin/tailwindcss"}' | shasum -a 256 -c -
 ```
 
 ```css
