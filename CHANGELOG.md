@@ -6,7 +6,7 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
-## 0.7.6 (2026-11-30)
+## 0.7.6 (2026-12-04)
 
 ### What's new
 
@@ -25,7 +25,7 @@ None.
 **Upgrading an app to 0.7.6, in order** (each step's Detect/Converge/Prove is in the entry it names below; [upgrade](generators/upgrade.md) is the whole procedure):
 
 1. Dependencies: `cargo update -p url -p cookie` (`url` 2.5.9 and `cookie` 0.18.3, below). On Windows, check how the app builds SQLite file URLs (same entry).
-2. Optional: move to the template's patch versions, `cargo update -p anyhow -p clap -p sha2` (Template dependency updates, below).
+2. Move to the template's patch versions, `cargo update -p anyhow -p clap -p sha2 -p pin-project-lite` (Template dependency updates, below). Required if `cargo deny` reports `pin-project-lite` as yanked; otherwise optional.
 3. Optional, apps with the `jobs` part that want webhooks: `update-part jobs`, then `add-part webhooks` (Parts resynced from samples, below).
 4. Optional tidying: `rm .offrails/.sha256` if it exists (Drift notice on identical docs, below).
 5. `cargo offrails verify --fast`.
@@ -45,7 +45,7 @@ None.
   *App migration* (an app with the `jobs` part that wants `webhooks`): *Detect:* `grep -rn 'samples: worker mods' src/jobs/mod.rs` finds nothing. *Converge:* `cargo offrails update-part jobs --framework "$FW"` (it adds the five anchors), or add them by hand where the template's `src/jobs/mod.rs` and `src/jobs/recurring.rs` have them; then `cargo offrails add-part webhooks --dry-run`. *Prove it:* `cargo offrails add-part webhooks`, then `cargo offrails verify --fast`. Apps without `jobs`, or that don't want webhooks: nothing to do.
 - **CI and release chores** ([#20](https://github.com/rust-off-rails/rustoffrails/issues/20), [#21](https://github.com/rust-off-rails/rustoffrails/issues/21), [#24](https://github.com/rust-off-rails/rustoffrails/issues/24), [#25](https://github.com/rust-off-rails/rustoffrails/issues/25)). CI also runs every Monday and on demand, so a crate release that breaks a part or a snippet fails here without a push; the scheduled run skips the docs, secrets and installer jobs, which change only with the repo. `template-os` no longer retries failed tests: the shared dev-dashboard state it covered for was fixed in 0.7.3, and a retry hid any new flaky test on macOS and Windows. A new `installer-macos` job runs `test-install.sh` with the system `openssl`, `curl` and `shasum` first on `PATH`, as on a new Mac. `release.sh` prints the steps that update rustoffrails.org after a release, and its dirty-tree error says how to release from a clean worktree. CONTRIBUTING says which database runs on which OS in CI, and to cite samples changes by PR, not by commit hash. *App migration:* none.
 - **`bin/setup-tailwind` retries the download** (`template/app/bin/setup-tailwind`, [frontend-htmx](guides/frontend-htmx.md)). GitHub's release downloads failed now and then in CI (curl exit 22, HTTP 618); both `curl` calls now pass `--retry 4 --retry-all-errors`. *App migration (optional):* *Detect:* `grep -c 'retry-all-errors' bin/setup-tailwind` prints 0. *Converge:* add `--retry 4 --retry-all-errors` after `curl -sSLf` on both lines. *Prove it:* `rm bin/tailwindcss && bin/setup-tailwind` fetches and verifies it.
-- **Template dependency updates** (`template/app/Cargo.lock`). Patch releases from Dependabot: anyhow 1.0.105, clap 4.6.10, sha2 0.11.3 (Dependabot proposed 0.11.2, which was yanked); the template's suite passes unchanged on both databases. CI's pinned actions move to codeql-action 4.39.5 and install-action 2.90.11. *App migration:* optional; nothing is fixed by it. *Detect:* `cargo tree -i clap --depth 0` shows 4.6.8 or older. *Converge:* `cargo update -p anyhow -p clap -p sha2`. *Prove it:* `cargo offrails verify --fast`.
+- **Template dependency updates** (`template/app/Cargo.lock`). Patch releases from Dependabot: anyhow 1.0.105, clap 4.6.10, sha2 0.11.3 (Dependabot proposed 0.11.2, which was yanked), and pin-project-lite 0.2.19 (0.2.17 was yanked on 2026-12-04, and `cargo deny` fails on a yanked crate); the template's suite passes unchanged on both databases. CI's pinned actions move to codeql-action 4.39.5 and install-action 2.90.11. *App migration:* optional; nothing is fixed by it. *Detect:* `cargo tree -i clap --depth 0` shows 4.6.8 or older; `cargo deny --locked check advisories` reporting a yanked `pin-project-lite` makes this step required. *Converge:* `cargo update -p anyhow -p clap -p sha2 -p pin-project-lite`. *Prove it:* `cargo offrails verify --fast`.
 
 ## 0.7.5 (2026-11-20)
 
