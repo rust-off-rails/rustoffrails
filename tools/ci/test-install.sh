@@ -14,6 +14,9 @@ FULL=0; [ "${1:-}" = "--full" ] && FULL=1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT INT TERM
 fail=0
 pass() { echo "ok   $*"; }
+# The CLI's newer-release lookup reads this file instead of GitHub's API in every case below.
+printf '{\n  "tag_name": "v999.0.0"\n}\n' >"$T/latest.json"
+export OFFRAILS_RELEASES_API="file://$T/latest.json"
 bad()  { echo "FAIL $*"; fail=1; }
 
 tools/release/release.sh --build-only --worktree --out "$T/dist" >/dev/null
@@ -51,6 +54,15 @@ cp -R "$H/.offrails/current/" "$T/export"; echo "changed" >>"$T/export/workflow.
 set +e; (cd "$A" && HOME="$H" "$H/.local/bin/offrails" upgrade --check --fw "$T/export" >"$T/up2" 2>&1); rc=$?; set -e
 [ "$rc" = 10 ] && grep -q "installed framework" "$T/up2" && pass "local: upgrade --check --fw <dir> sees a different framework (exit 10)" || { bad "local: upgrade --check --fw (rc=$rc)"; cat "$T/up2"; }
 (cd "$A" && HOME="$H" "$H/.local/bin/offrails" upgrade --check --fw "$T/nope" >/dev/null 2>&1) && bad "local: --fw with a missing dir accepted" || pass "local: --fw with a missing dir refused"
+# A newer release: named by doctor and upgrade --check (from the API, then from the day's cache),
+# silent with OFFRAILS_NO_UPDATE_CHECK=1, and no error when the API can't be reached.
+grep -q "999.0.0 is out" "$T/doctor" && pass "local: doctor names a newer release" || { bad "local: doctor newer release"; cat "$T/doctor"; }
+grep -q "999.0.0 is out" "$T/up1" && [ "$(head -n1 "$H/.offrails/latest-release")" = 999.0.0 ] && pass "local: upgrade --check names a newer release and caches it" || { bad "local: upgrade --check newer release"; cat "$T/up1"; }
+(cd "$A" && HOME="$H" OFFRAILS_RELEASES_API="file://$T/gone.json" "$H/.local/bin/offrails" upgrade --check 2>&1) | grep -q "999.0.0 is out" && pass "local: the newer release comes from the cache for a day" || bad "local: cached newer release"
+rm -f "$H/.offrails/latest-release"
+(cd "$A" && HOME="$H" OFFRAILS_NO_UPDATE_CHECK=1 "$H/.local/bin/offrails" upgrade --check 2>&1) | grep -q "is out" && bad "local: OFFRAILS_NO_UPDATE_CHECK=1 ignored" || pass "local: OFFRAILS_NO_UPDATE_CHECK=1 skips the lookup"
+[ -f "$H/.offrails/latest-release" ] && bad "local: OFFRAILS_NO_UPDATE_CHECK=1 wrote the cache" || true
+(cd "$A" && HOME="$H" OFFRAILS_RELEASES_API="file://$T/gone.json" "$H/.local/bin/offrails" upgrade --check >"$T/up3" 2>&1) && grep -q "Up to date" "$T/up3" && ! grep -q "is out" "$T/up3" && pass "local: an unreachable API is not an error" || { bad "local: unreachable API"; cat "$T/up3"; }
 # --help / -h never runs anything: fake agents on PATH drop a marker if they are ever started.
 FAKE="$T/fake-bin"; MARK="$T/agent-ran"; mkdir -p "$FAKE"
 for a in claude opencode codex; do printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$a" "$MARK" >"$FAKE/$a"; chmod +x "$FAKE/$a"; done

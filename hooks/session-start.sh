@@ -20,4 +20,13 @@ if [ -n "$plugin_fp" ] && [ -n "$app_fp" ] && [ "$plugin_fp" != "$app_fp" ]; the
   fi
   echo "Mention once to the human that /offrails:upgrade can bring the app up to date. Never upgrade unprompted."
 fi
+
+# A newer release than the plugin, as last seen by `offrails upgrade --check` or `offrails doctor`.
+# Only their cache is read: a session never makes a network request.
+latest=""
+[ "${OFFRAILS_NO_UPDATE_CHECK:-}" = 1 ] || latest="$(head -n1 "${OFFRAILS_HOME:-$HOME/.offrails}/latest-release" 2>/dev/null)"
+if [ -n "$latest" ] && [ -n "$plugin_version" ] && [ "$latest" != "$plugin_version" ] &&
+  [ "$(printf '%s\n%s\n' "$plugin_version" "$latest" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$plugin_version" ]; then
+  echo "Rust off Rails $latest is out; the installed plugin is $plugin_version. Mention once to the human that \`offrails update\`, then /offrails:upgrade, bring the app up to $latest. Never update or upgrade unprompted."
+fi
 exit 0
