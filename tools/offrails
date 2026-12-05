@@ -61,6 +61,7 @@ differ, start your coding agent with the upgrade recipe (generators/upgrade.md).
   --check     compare only; exit 0 when current, 10 when an upgrade is due. Never runs an agent.
   --fw <dir>  a framework release (tag export or plugin root) instead of ~/.offrails/current
   --yes, -y   launch the agent even when stdin is not a terminal (or OFFRAILS_YES=1)
+Also says when a newer release is out (GitHub's releases API, cached a day; OFFRAILS_NO_UPDATE_CHECK=1: off).
 EOF
     ;;
     check) cat <<'EOF'
@@ -73,7 +74,8 @@ EOF
     doctor) cat <<'EOF'
 Usage: offrails doctor
 
-Checks prerequisites (Rust, cargo tools, Docker, Node, agents) and the installed framework.
+Checks prerequisites (Rust, cargo tools, Docker, Node, agents) and the installed framework,
+and says when a newer release is out (GitHub's releases API, cached a day; OFFRAILS_NO_UPDATE_CHECK=1: off).
 EOF
     ;;
     version) cat <<'EOF'
@@ -104,6 +106,41 @@ EOF
 usage_error() { printf 'offrails: %s\n\n' "$2" >&2; help_for "$1" >&2; exit 2; }
 
 framework_version() { head -n1 "$FW/VERSION" 2>/dev/null || echo "not installed"; }
+
+# The newest published release, from one request to GitHub's releases API, cached for a day in
+# $OFFRAILS_HOME/latest-release (the session-start hook reads only that file). Offline it gives up
+# after 3 seconds without an error, and tries again a day later. OFFRAILS_NO_UPDATE_CHECK=1 turns it off.
+RELEASES_API="${OFFRAILS_RELEASES_API:-https://api.github.com/repos/rust-off-rails/rustoffrails/releases/latest}"
+latest_release() {
+  [ "${OFFRAILS_NO_UPDATE_CHECK:-}" = 1 ] && return 0
+  cache="$OFFRAILS_HOME/latest-release"
+  if [ -f "$cache" ] && [ -n "$(find "$cache" -mmin -1440 2>/dev/null)" ]; then
+    head -n1 "$cache"; return 0
+  fi
+  have curl || return 0
+  latest=$(curl -fsS --max-time 3 -H 'Accept: application/vnd.github+json' "$RELEASES_API" 2>/dev/null \
+    | sed -n 's/.*"tag_name": *"v\{0,1\}\([0-9][0-9.]*\)".*/\1/p' | head -n1) || latest=""
+  if [ -d "$OFFRAILS_HOME" ]; then
+    if [ -n "$latest" ]; then printf '%s\n' "$latest" >"$cache" 2>/dev/null || true
+    else touch "$cache" 2>/dev/null || true; fi # offline: keep what we had, ask again tomorrow
+  fi
+  if [ -n "$latest" ]; then printf '%s\n' "$latest"
+  elif [ -f "$cache" ]; then head -n1 "$cache"; fi
+}
+
+# version_lt A B: release A is older than release B (X.Y.Z, compared numerically).
+version_lt() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$1" ]
+}
+
+# Prints "Rust off Rails X is out ..." when a newer release than the installed framework exists.
+newer_release_note() {
+  installed=$(framework_version); newest=$(latest_release)
+  case "$installed" in [0-9]*) ;; *) return 0 ;; esac
+  [ -n "$newest" ] || return 0
+  version_lt "$installed" "$newest" || return 0
+  printf 'Rust off Rails %s is out; the installed framework is %s. Run: offrails update\n' "$newest" "$installed"
+}
 
 cmd_version() {
   printf 'Rust off Rails %s\n' "$(framework_version)"
@@ -177,10 +214,13 @@ cmd_upgrade() {
   fw_fp=$(sh "$FW/hooks/fingerprint.sh" "$FW" 2>/dev/null || bash "$FW/hooks/fingerprint.sh" "$FW")
   if [ "$app_fp" = "$fw_fp" ]; then
     printf 'Up to date: this app vendors Rust off Rails %s (same content as the installed framework).\n' "$app_v"
-    printf 'For newer releases: offrails update, then offrails upgrade again.\n'
+    note=$(newer_release_note)
+    if [ -n "$note" ]; then printf '%s, then offrails upgrade again.\n' "$note"
+    else printf 'For newer releases: offrails update, then offrails upgrade again.\n'; fi
     return 0
   fi
   printf 'This app vendors Rust off Rails %s; the installed framework is %s (content %s vs %s).\n' "$app_v" "$fw_v" "$app_fp" "$fw_fp"
+  note=$(newer_release_note); [ -z "$note" ] || printf '%s\n' "$note"
   [ -n "$check" ] && return 10
   launch_agent "/offrails:upgrade" \
     "Upgrade this Rust off Rails app from $app_v to $fw_v. Follow $FW/generators/upgrade.md step by step with FW=$FW (a release; never use a framework working tree). Read $FW/CHANGELOG.md for the App migration steps between those versions. Reconcile, don't re-create; never edit applied migrations. Start from a clean git tree, show me the plan before changing anything, and finish with the Definition of Done on SQLite and Postgres."
@@ -221,6 +261,7 @@ cmd_doctor() {
     major=$(node --version 2>/dev/null | sed 's/^v//; s/\..*//')
     [ "${major:-0}" -ge 24 ] 2>/dev/null || printf '\n  note: inertia/spa/islands apps need Node 24 LTS.\n'
   fi
+  note=$(newer_release_note); [ -z "$note" ] || printf '\n  %s\n' "$note"
   echo
   if [ "$doctor_fail" = 0 ]; then
     echo "All required tools are present."

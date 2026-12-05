@@ -40,6 +40,7 @@ It sends no telemetry. Output is coloured only on a terminal (set `NO_COLOR=1` t
 | `OFFRAILS_HOME` | Framework location (default `~/.offrails`) |
 | `OFFRAILS_BIN_DIR` | Where `offrails` goes (default `~/.local/bin`) |
 | `OFFRAILS_SOURCE` | A directory or URL holding `rustoffrails.tar.gz` + `checksums.txt` (offline installs, mirrors) |
+| `OFFRAILS_NO_UPDATE_CHECK=1` | `offrails doctor` and `offrails upgrade --check` don't look up the latest release (see below) |
 
 Pass options through the pipe like this: `curl -fsSL https://rustoffrails.org/install.sh | sh -s -- --dry-run`.
 
@@ -53,6 +54,8 @@ offrails update [--version X.Y.Z]                              # re-runs the ins
 offrails uninstall                                             # removes ~/.offrails and the command (not Rust, not your apps)
 offrails <command> --help                                      # that command's help; never runs anything
 ```
+
+`offrails doctor` and `offrails upgrade --check` say when a newer release is out. To know, they make one request to GitHub's releases API (`api.github.com/repos/rust-off-rails/rustoffrails/releases/latest`, no identifiers sent), at most once a day: the answer is cached in `~/.offrails/latest-release`, and offline they give up after 3 seconds without an error. The Claude Code session-start hook reads only that file and never makes a request. `OFFRAILS_NO_UPDATE_CHECK=1` turns the lookup and the notice off.
 
 `new` and `upgrade` start an agent (Claude Code, else opencode, else Codex; `OFFRAILS_AGENT` picks one). When stdin is not a terminal (CI, a script, another agent) they need `--yes` or `OFFRAILS_YES=1`; without it they print the agent command and exit 3. Exit codes: 0 ok, 1 error, 2 usage (unknown command or flag), 3 agent launch needs `--yes`, 10 `upgrade --check` found an upgrade due.
 

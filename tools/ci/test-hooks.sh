@@ -71,6 +71,14 @@ rm -rf "$NOJQ"
 
 check 0 stop-gate.sh '{"stop_hook_active":true}'                   "stop gate never loops"
 out=$(printf '{}' | CLAUDE_PROJECT_DIR="$APP" bash "$H/session-start.sh"); case "$out" in *"Rust off Rails app"*) echo "ok   session start orients the agent";; *) echo "FAIL session start"; fail=1;; esac
+OH="$(mktemp -d)"; echo 999.0.0 > "$OH/latest-release"
+out=$(printf '{}' | OFFRAILS_HOME="$OH" CLAUDE_PROJECT_DIR="$APP" bash "$H/session-start.sh"); case "$out" in *"999.0.0 is out"*) echo "ok   session start names a newer cached release";; *) echo "FAIL session start: newer release"; fail=1;; esac
+out=$(printf '{}' | OFFRAILS_NO_UPDATE_CHECK=1 OFFRAILS_HOME="$OH" CLAUDE_PROJECT_DIR="$APP" bash "$H/session-start.sh"); case "$out" in *"is out"*) echo "FAIL session start: OFFRAILS_NO_UPDATE_CHECK"; fail=1;; *) echo "ok   OFFRAILS_NO_UPDATE_CHECK=1 silences it";; esac
+head -n1 "$ROOT/VERSION" > "$OH/latest-release"
+out=$(printf '{}' | OFFRAILS_HOME="$OH" CLAUDE_PROJECT_DIR="$APP" bash "$H/session-start.sh"); case "$out" in *"is out"*) echo "FAIL session start: same release"; fail=1;; *) echo "ok   session start is quiet on the installed release";; esac
+echo 0.0.1 > "$OH/latest-release"
+out=$(printf '{}' | OFFRAILS_HOME="$OH" CLAUDE_PROJECT_DIR="$APP" bash "$H/session-start.sh"); case "$out" in *"is out"*) echo "FAIL session start: older cached release"; fail=1;; *) echo "ok   session start ignores an older cached release";; esac
+rm -rf "$OH"
 outside=$(mktemp -d); printf '{"tool_input":{"command":"pkill x"}}' | CLAUDE_PROJECT_DIR="$outside" bash "$H/guard-bash.sh" >/dev/null 2>&1 && echo "ok   hooks are no-ops outside Off Rails apps" || { echo "FAIL hooks outside apps"; fail=1; }; rm -rf "$outside"
 # Drift is by content: the installer's .sha256 and the vendored VERSION line don't count (#15).
 FW1="$(mktemp -d)"; mkdir -p "$FW1/guides"; echo doc > "$FW1/guides/a.md"; echo 0.7.5 > "$FW1/VERSION"

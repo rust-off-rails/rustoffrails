@@ -6,6 +6,12 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## Unreleased
+
+### Full list of changes
+
+- **A notice when a newer release is out** ([#19](https://github.com/rust-off-rails/rustoffrails/issues/19)). The session-start hook compared the app with the installed plugin only, so an app and a plugin both on an old release got no notice. `offrails doctor` and `offrails upgrade --check` now look up the latest release (one request to GitHub's releases API, at most once a day, cached in `~/.offrails/latest-release`; offline they give up after 3 seconds without an error) and print "Rust off Rails X is out; the installed framework is Y. Run: offrails update". The session-start hook reads only that cache and asks the agent to mention it once, with the drift notice's rule: never update or upgrade unprompted. `OFFRAILS_NO_UPDATE_CHECK=1` turns it off ([INSTALL](INSTALL.md#the-offrails-command)). Tests: `tools/ci/test-install.sh` (newer release named, cached, opted out, API unreachable) and `tools/ci/test-hooks.sh` (newer, same and older cached release; opt-out). *App migration:* none; it arrives with `offrails update`.
+
 ## 0.7.6 (2026-12-04)
 
 ### What's new
