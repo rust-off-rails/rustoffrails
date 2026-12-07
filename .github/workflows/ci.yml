@@ -22,7 +22,7 @@ jobs:
         run: bash tools/ci/test-hooks.sh
       - name: template/parts/ is exactly the samples commit in template/parts/SOURCE (#28)
         run: sh tools/ci/check-parts-source.sh
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Plugin manifests, skills and hooks validate
@@ -86,9 +86,9 @@ jobs:
           workspaces: "template/app -> ${{ runner.temp }}/template-ci/target"
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: cargo-deny }
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: nextest }
       - name: test-template.sh ${{ matrix.target }} (generate, fmt, clippy, tests on SQLite and Postgres, offrails-check)
         run: OFFRAILS_CI_DIR="${{ runner.temp }}/template-ci" sh tools/ci/test-template.sh ${{ matrix.target }}
@@ -107,7 +107,7 @@ jobs:
         with: { toolchain: stable, components: "rustfmt, clippy" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: "${{ runner.temp }}/gen-app" }
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with: { tool: nextest }
       - name: offrails-gen tests
         run: cargo test -q --manifest-path tools/offrails-gen/Cargo.toml
