@@ -6,6 +6,28 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## 0.7.7 (2026-12-14)
+
+### What's new
+
+- **Three `serde_json` advisories fixed in the template.** `serde_json` 1.0.157 fixes [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) (parsing a `Value` from untrusted input can overflow the stack), [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) (a `RawValue` deserialized from a map skips JSON validation) and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659) (a `bool` map key can produce a non-UTF-8 error message). `serde` 1.0.229, which 0.7.6 locked, was yanked. `cargo deny` fails on all four in an app made from 0.7.6 or earlier. Every app should run the one-line update below.
+
+### Breaking changes
+
+None.
+
+### Upgrading
+
+**Upgrading an app to 0.7.7, in order** (the entry below has the Detect/Converge/Prove; [upgrade](generators/upgrade.md) is the whole procedure):
+
+1. Apps on 0.7.5 or older: do the 0.7.6 steps first.
+2. Dependencies: `cargo update -p serde_json -p serde` (`serde_json` 1.0.157 and `serde` 1.0.230, below).
+3. `cargo offrails verify --fast`.
+
+### Full list of changes
+
+- **`serde_json` 1.0.157 and `serde` 1.0.230** (`template/app/Cargo.lock`; [#40](https://github.com/rust-off-rails/rustoffrails/pull/40)). [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659) were published after 0.7.6, and `serde` 1.0.229 (with `serde_core` and `serde_derive`) was yanked; the weekly advisories run caught both. The same update moves the template's patch versions: chrono 0.4.46, rand 0.10.5, rustls 0.23.48, serde_html_form 0.4.2. No code changes. *App migration:* *Detect:* `cargo deny --locked check advisories` names any of the three advisories or reports `serde` as yanked, or `grep -A1 '^name = "serde_json"$' Cargo.lock` shows 1.0.156 or older. *Converge:* `cargo update -p serde_json -p serde` (optionally `-p chrono -p rand@0.10 -p rustls -p serde_html_form` to match the template). *Prove it:* `cargo deny --locked check` passes and `cargo offrails verify --fast` is green.
+
 ## 0.7.6 (2026-12-04)
 
 ### What's new
