@@ -6,6 +6,31 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## 0.7.8 (2026-12-22)
+
+### What's new
+
+- **Every template dependency on its latest compatible release.** `cargo update` across the template's lock: tokio 1.55, hyper 1.13, http 1.6, rustls 0.23.49, axum-extra 0.12.7, tracing 0.1.45 and about 115 transitive crates. No direct dependency had a new major or minor version, so `Cargo.toml` doesn't change, and no code does either.
+- **stack.md's version table matches the template again.** It still listed `serde` 1.0.229, which was yanked, and `lettre` 0.11.23, which the 0.7.7 advisories affect.
+
+### Breaking changes
+
+None.
+
+### Upgrading
+
+**Upgrading an app to 0.7.8, in order** (the entry below has the Detect/Converge/Prove; [upgrade](generators/upgrade.md) is the whole procedure):
+
+1. Apps on 0.7.6 or older: do the 0.7.7 steps first (they're security fixes).
+2. Optional: `cargo update` to move every crate to its latest compatible release, as the template did.
+3. `cargo offrails verify --fast`.
+
+### Full list of changes
+
+- **Template dependency updates** (`template/app/Cargo.lock`; [#42](https://github.com/rust-off-rails/rustoffrails/pull/42) and a full `cargo update`). Direct dependencies: tokio 1.55.0, rustls 0.23.49, axum-extra 0.12.7 (cookie 0.18.4), tracing 0.1.45, tracing-subscriber 0.3.24; transitive: hyper 1.13.1, http 1.6.0, h2 0.4.21, aws-lc-rs 1.20.0, and the rest of the lock's semver-compatible updates. `cargo deny` passes (advisories, bans, licenses, sources). *App migration (optional):* *Detect:* `cargo update --dry-run` lists updates. *Converge:* `cargo update`. *Prove it:* `cargo deny --locked check` passes and `cargo offrails verify --fast` is green on both databases.
+- **stack.md: "Verified against" re-dated to template 0.7.8.** The template's rows now show its 0.7.8 lock (tokio 1.55.0, serde 1.0.230, serde_json 1.0.157, rustls 0.23.49, clap 4.6.10, sha2 0.11.3 and the rest), and the `lettre` row shows 0.11.26, what the `mailer` part resolves in CI. *App migration:* none (docs only; the table is orientation, not a pin).
+- **CI: GitHub Actions updates** ([#43](https://github.com/rust-off-rails/rustoffrails/pull/43)). *App migration:* none.
+
 ## 0.7.7 (2026-12-15)
 
 ### What's new
