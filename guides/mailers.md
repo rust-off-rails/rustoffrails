@@ -1,7 +1,7 @@
 # Mailers (Action Mailer → lettre + Askama, with Swoosh's dev mailbox)
 
 > **TL;DR**
-> - `kernel/mailer.rs`: `Mailer::Local` in development (every email lands in `/dev/mailbox`), `Memory` in tests, SMTP in production (`Log` if none is set); selection lives in `state.rs`.
+> - `kernel/mailer.rs`: `Mailer::Local` in development (every email lands in `/dev/mailbox`), `Memory` in tests, [Pombo](#pombo) (recommended) or SMTP in production (`Log` if neither is set); selection lives in `src/mailers/select.rs`.
 > - Send HTML **and** text with absolute URLs; deliver through a job (`deliver_later`); mail that carries a token gets its own job that mints the token.
 > - lettre with `default-features = false` and the async Tokio transport.
 > - Agents read mail from `/dev/mailbox/latest.json`, never from raw `.eml` (quoted-printable breaks long links).
@@ -65,7 +65,7 @@ impl Mailer {
 pub fn build(from: &Mailbox, email: &Email) -> anyhow::Result<Message>;
 ```
 
-The kernel only offers constructors; it never reads `Config`. **Selection lives in the app**, in `src/state.rs`:
+The kernel only offers constructors; it never reads `Config`. **Selection lives in the app**, in `src/mailers/select.rs`:
 
 ```rust
 /// Which mailer this environment uses.
@@ -78,11 +78,12 @@ pub fn select_mailer(c: &Config, db: &DatabaseConnection) -> anyhow::Result<Mail
 | any | `smtp` | `Smtp` (requires `SMTP_URL`). Use it to try real delivery from development |
 | any | `local` / `log` | That one |
 | **development** | unset | **`Local`, always, even when `SMTP_URL` is set** |
-| production | unset | `Smtp` if `SMTP_URL` is set, else `Log` |
+| any | `pombo` | `Pombo` (the [`pombo` part](#pombo); requires `POMBO_API_KEY`) |
+| production | unset | `Pombo` if `POMBO_API_KEY` is set, `Smtp` if `SMTP_URL` is set, else `Log`. With both set, boot fails and asks for `MAILER` |
 
 Any other `MAILER` value fails at boot. There is no "write .eml files to storage/" mode: in development, mail goes to the dev mailbox, full stop.
 
-`SMTP_URL` examples: `smtps://user:pass@smtp.postmarkapp.com:465`, `smtp://localhost:1025` (optional Mailpit). Any provider works over SMTP (Postmark, Resend, SES, Mailgun). **Don't add provider SDKs.**
+`SMTP_URL` examples: `smtps://user:pass@smtp.postmarkapp.com:465`, `smtp://localhost:1025` (optional Mailpit). Any provider works over SMTP (Postmark, Resend, SES, Mailgun). **Don't add provider SDKs.** For a new app with no provider yet, propose [Pombo](#pombo).
 
 lettre must be added **without default features** (its defaults pull in native-tls and break the rustls build): `cargo add lettre --no-default-features --features builder,smtp-transport,pool,hostname,tokio1-rustls-tls`.
 
@@ -162,6 +163,8 @@ impl Worker for DeliverEmailJob {
     }
 }
 ```
+
+With the [pombo part](#pombo), don't write these two by hand: the part brings both, with an idempotency key and what to do with each of Pombo's answers.
 
 - **Render at enqueue time.** The job carries the finished `Email`, so the worker never needs template context. This is the one job allowed to carry content instead of ids.
 - Never call `deliver` from a request handler. SMTP latency and failures belong in the job's retry loop.
@@ -243,6 +246,58 @@ pub const PREVIEWS: &[Preview] = &[
 ### For agents
 
 Exercising a flow that sends mail (sign-up, password reset, invitation) is part of "ran the app and exercised it": trigger it with curl or a browser, then `curl -s localhost:3000/dev/mailbox/latest.json?to=ada@example.com` and follow `links[0]`.
+
+## Pombo
+
+[Pombo](https://flypombo.com) is the email tool we recommend for a new app: one API key, no SMTP settings. It is optional, and SMTP stays fully supported.
+
+```sh
+cargo offrails add pombo                             # brings mailer and jobs
+POMBO_API_KEY=pombo_… app task pombo_check           # checks the key and its scopes
+POMBO_API_KEY=pombo_… app task pombo_check you@example.com   # sends one and waits for the result
+```
+
+**Setting it up** (the human does 1 and 2, or an agent connected to Pombo's MCP server does):
+
+1. In Pombo, add and verify the domain in `MAIL_FROM`.
+2. Create an API key with `transactional:send`, plus `events:write` if the app calls `track_later`.
+3. Put `POMBO_API_KEY` in the deploy configuration, never in the repo. Production uses Pombo as soon as it is set.
+4. Run `app task pombo_check <address>` on the server.
+
+**Sending** doesn't change where you call it. Mailers, templates, previews and `mailers::deliver_later` work as above, and development still delivers to the dev mailbox. The part brings its own `src/jobs/deliver_email.rs` and the `deliver_later` re-export in `src/mailers/mod.rs`. An app that wrote those from [Delivering](#delivering) deletes them, and their lines in `src/jobs/mod.rs`, before `add pombo`: it refuses to overwrite a file that differs. What the part's job does with Pombo's answer:
+
+| Answer | The job |
+|--------|---------|
+| Accepted | Done. Pombo delivers it from its own queue |
+| Timeout, 5xx, wrong key, missing scope | Retries with the same idempotency key, so a lost answer doesn't send a second copy |
+| 429 | Waits for `Retry-After` without using up an attempt |
+| Refused (bad address, one that bounced before, unverified domain, too large) | Discarded, with Pombo's reason on the job |
+
+**A job of your own** that calls `state.mailer.deliver` (a generated mailer job, mail with a token) gets none of this by itself. Without a key every attempt is a new email to Pombo, a refusal is retried, and a 429 uses up an attempt. Give the email a key built from the job's ids, and end with `retry_or_give_up`:
+
+```rust
+let email = review_mailer::new_review(&state.config, &to, &review, &book)?
+    .key(format!("new-review-{}", review.id));
+match state.mailer.deliver(email).await {
+    Ok(()) => Ok(Outcome::Done),
+    Err(e) => jobs::deliver_email::retry_or_give_up(e),
+}
+```
+
+An email with a token is rendered again on each attempt, with a new token, so Pombo sees another email each time: a retry after a lost answer can send two. Keep its `MAX_ATTEMPTS` low, as in [Delivering](#delivering).
+
+**App events** start sequences in Pombo, such as a welcome series:
+
+```rust
+// in the model fn that creates the user, inside its transaction
+track_later(&txn, "signup", &user.email, json!({ "plan": "free" })).await?;
+```
+
+Nothing is sent from tests, or from development unless `MAILER=pombo`. An event can arrive twice after a retry, so don't build a counter on it.
+
+**Cc, bcc and attachments** need SMTP: the part refuses such an email instead of dropping them (or send one per person, and link to the file). For another Pombo host, set `POMBO_URL`.
+
+**Going back to SMTP:** set `SMTP_URL`, unset `POMBO_API_KEY`. No code changes.
 
 ## Local development
 

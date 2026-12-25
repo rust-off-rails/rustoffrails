@@ -13,7 +13,7 @@ DEV_DATABASE:   sqlite (storage/development.sqlite3)
 PROD_DATABASE:  {{postgres | sqlite}}
 DEPLOY_TARGET:  {{later | fly | kamal | railway | render}}
 ACCOUNTS:       {{none | <methods>[ invite]: password | magic-link | password+magic-link, then " invite" when sign-up is closed}}  ROLES: {{none | admin+member | …}}  TENANCY: {{per-user | teams | shared | none}}
-EMAIL:          dev: local mailbox (/dev/mailbox); prod: {{smtp via <provider> | not yet (logged only)}}
+EMAIL:          dev: local mailbox (/dev/mailbox); prod: {{pombo | smtp via <provider> | not yet (logged only)}}
 ```
 
 ## NEVER
