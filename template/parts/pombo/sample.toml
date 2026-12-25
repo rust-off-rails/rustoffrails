@@ -1,0 +1,300 @@
+# samples/pombo/sample.toml: the format is samples/FORMAT.md.
+name = "pombo"
+version = "0.8.0"
+summary = "Email through Pombo's API: the app's own templates, retries that don't send twice, app events that start sequences, and a check that proves the setup. SMTP keeps working"
+depends_on = ["mailer", "jobs"]
+extracted_from = "Rust off Rails apps"
+
+# Run in the app root, one per line, never with a version (cargo add picks it; read Cargo.lock).
+crates = [
+  "reqwest --no-default-features --features rustls,json,http2",
+]
+
+# Every file under files/ is copied to the same path in the app.
+
+[[wire]]
+file = "src/kernel/mod.rs"
+anchor = "kernel mods"
+text = '''
+pub mod pombo;
+'''
+
+# Kept before the `mailer kinds` wire: that one's line ends with the same text, and an installer
+# that finds a wire's text anywhere in the file skips it, which leaves `MAILER=pombo` refused at boot.
+[[wire]]
+file = "src/kernel/mailer.rs"
+anchor = "mailer names"
+text = '''
+"pombo",
+'''
+
+[[wire]]
+file = "src/kernel/mailer.rs"
+anchor = "mailer variants"
+text = '''
+/// Pombo's API (`kernel::pombo`).
+Pombo {
+    client: crate::kernel::pombo::Pombo,
+    from: Mailbox,
+},
+'''
+
+[[wire]]
+file = "src/kernel/mailer.rs"
+anchor = "mailer deliver"
+text = '''
+Self::Pombo { client, from } => {
+    let id = client.send(from, &email).await?;
+    tracing::info!(pombo_id = %id, "email accepted by Pombo");
+    Ok(())
+}
+'''
+
+[[wire]]
+file = "src/kernel/mailer.rs"
+anchor = "mailer kinds"
+text = '''
+Self::Pombo { .. } => "pombo",
+'''
+
+[[wire]]
+file = "src/mailers/mod.rs"
+anchor = "mailer mods"
+text = '''
+pub use crate::jobs::deliver_email::{deliver_later, deliver_later_until};
+'''
+
+[[wire]]
+file = "src/jobs/mod.rs"
+anchor = "worker mods"
+text = '''
+pub mod deliver_email;
+pub mod track_event;
+'''
+
+[[wire]]
+file = "src/jobs/mod.rs"
+anchor = "worker dispatch"
+text = '''
+deliver_email::DeliverEmailJob::NAME => run::<deliver_email::DeliverEmailJob>(&state, args, &job).await,
+track_event::TrackEventJob::NAME => run::<track_event::TrackEventJob>(&state, args, &job).await,
+'''
+
+[[wire]]
+file = "src/jobs/mod.rs"
+anchor = "worker config"
+text = '''
+deliver_email::DeliverEmailJob::NAME => config::<deliver_email::DeliverEmailJob>(),
+track_event::TrackEventJob::NAME => config::<track_event::TrackEventJob>(),
+'''
+
+[[wire]]
+file = "src/jobs/mod.rs"
+anchor = "worker names"
+text = '''
+deliver_email::DeliverEmailJob::NAME,
+track_event::TrackEventJob::NAME,
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config fields"
+text = '''
+pub pombo: PomboConfig,
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config debug"
+text = '''
+d.field("pombo", &self.pombo);
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config parse"
+text = '''
+let pombo = PomboConfig::from_env();
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config init"
+text = '''
+pombo,
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config test"
+text = '''
+pombo: PomboConfig::test(),
+'''
+
+[[wire]]
+file = "src/config.rs"
+anchor = "config sections"
+text = '''
+/// Pombo (.offrails/guides/mailers.md#pombo): email and app events through its API.
+#[derive(Clone)]
+pub struct PomboConfig {
+    /// `POMBO_API_KEY`: scopes `transactional:send`, and `events:write` for `track_later`.
+    pub api_key: Option<String>,
+    /// `POMBO_URL`: another Pombo host, such as a staging one.
+    pub url: String,
+}
+
+impl PomboConfig {
+    pub fn from_env() -> Self {
+        let var = |name: &str| std::env::var(name).ok().filter(|s| !s.is_empty());
+        Self {
+            api_key: var("POMBO_API_KEY"),
+            url: var("POMBO_URL").unwrap_or_else(|| crate::kernel::pombo::DEFAULT_URL.to_owned()),
+        }
+    }
+
+    pub fn test() -> Self {
+        Self {
+            api_key: None,
+            url: crate::kernel::pombo::DEFAULT_URL.to_owned(),
+        }
+    }
+}
+
+// SECURITY: the key can send mail as this app; /dev/introspect.json and logs print Config's Debug (test: the_pombo_key_never_shows_in_debug).
+impl std::fmt::Debug for PomboConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PomboConfig")
+            .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
+            .field("url", &self.url)
+            .finish()
+    }
+}
+
+'''
+
+[[wire]]
+file = "src/state.rs"
+anchor = "state fields"
+text = '''
+/// `None` where Pombo isn't in use: tests, and development unless `MAILER=pombo`.
+pub pombo: Option<crate::kernel::pombo::Pombo>,
+'''
+
+[[wire]]
+file = "src/state.rs"
+anchor = "state build"
+text = '''
+let pombo = select_pombo(&config)?;
+'''
+
+[[wire]]
+file = "src/state.rs"
+anchor = "state init"
+text = '''
+pombo,
+'''
+
+[[wire]]
+file = "src/mailers/select.rs"
+anchor = "mailer selection"
+text = '''
+(_, Some("pombo")) => match c.pombo.api_key.as_deref() {
+    Some(key) => Mailer::Pombo {
+        client: crate::kernel::pombo::Pombo::new(&c.pombo.url, key)?,
+        from,
+    },
+    None => anyhow::bail!("MAILER=pombo needs POMBO_API_KEY"),
+},
+'''
+
+[[wire]]
+file = "src/mailers/select.rs"
+anchor = "mailer production"
+text = '''
+(AppEnv::Production, None) if c.pombo.api_key.is_some() => {
+    if c.mail.smtp_url.is_some() {
+        anyhow::bail!("SMTP_URL and POMBO_API_KEY are both set: choose with MAILER=smtp or MAILER=pombo");
+    }
+    Mailer::Pombo {
+        client: crate::kernel::pombo::Pombo::new(
+            &c.pombo.url,
+            c.pombo.api_key.as_deref().unwrap_or_default(),
+        )?,
+        from,
+    }
+}
+'''
+
+[[wire]]
+file = "src/state.rs"
+anchor = "state fns"
+text = '''
+/// The Pombo client for app events (`track_later`). Production with a key, whichever mailer
+/// delivers; development only with `MAILER=pombo`.
+/// INVARIANT: a copied key never sends events from development or tests (test: development_and_tests_never_reach_pombo_by_default).
+pub fn select_pombo(c: &Config) -> anyhow::Result<Option<crate::kernel::pombo::Pombo>> {
+    use crate::config::AppEnv;
+    let used = match c.env {
+        AppEnv::Test => false,
+        AppEnv::Development => c.mail.mailer.as_deref() == Some("pombo"),
+        AppEnv::Production => true,
+    };
+    match c.pombo.api_key.as_deref() {
+        Some(key) if used => Ok(Some(crate::kernel::pombo::Pombo::new(&c.pombo.url, key)?)),
+        _ => Ok(None),
+    }
+}
+'''
+
+[[wire]]
+file = "src/tasks/mod.rs"
+anchor = "task mods"
+text = '''
+pub mod pombo_check;
+'''
+
+[[wire]]
+file = "src/tasks/mod.rs"
+anchor = "tasks"
+text = '''
+"pombo_check" => pombo_check::run(state, args).await,
+'''
+
+[[wire]]
+file = "src/controllers/dev.rs"
+anchor = "system facts"
+text = '''
+facts.push((
+    "POMBO_API_KEY",
+    if c.pombo.api_key.is_some() {
+        "configured".to_owned()
+    } else {
+        "not set".to_owned()
+    },
+));
+'''
+
+[[wire]]
+file = ".env.example"
+anchor = "env"
+text = '''
+# --- Pombo: email and app events through its API, instead of SMTP_URL ---
+# POMBO_API_KEY=pombo_...      # scopes: transactional:send, and events:write for track_later
+# MAILER=pombo                 # only to try real delivery from development; prove it: app task pombo_check you@example.com
+# POMBO_URL=https://flypombo.com   # another Pombo host: the address only, the client adds /api/v1
+'''
+
+[[wire]]
+file = "compose.yaml"
+anchor = "compose env"
+text = '''
+POMBO_API_KEY: ${POMBO_API_KEY:-}
+'''
+
+[[wire]]
+file = "tests/app/main.rs"
+anchor = "test mods"
+text = '''
+mod pombo_test;
+'''

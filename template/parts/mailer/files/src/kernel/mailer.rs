@@ -36,6 +36,10 @@ pub struct Email {
     pub reply_to: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
+    /// Identifies this email across retries: a queued email keeps it, so an API provider that
+    /// accepts an idempotency key sends it once even when a response was lost. SMTP ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 impl Email {
@@ -70,6 +74,12 @@ impl Email {
         self
     }
 
+    /// See [`Email::key`]. The pombo part's `deliver_later` sets one; set your own to dedupe on a business id.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     pub fn attach(mut self, attachment: Attachment) -> Self {
         self.attachments.push(attachment);
         self
@@ -98,6 +108,12 @@ impl Attachment {
     }
 }
 
+/// The values `MAILER` accepts.
+pub const NAMES: &[&str] = &[
+    "smtp", "local", "log",
+    // samples: mailer names
+];
+
 #[derive(Clone)]
 pub enum Mailer {
     Smtp {
@@ -114,6 +130,7 @@ pub enum Mailer {
     Log,
     /// Tests: `app.sent_emails()`.
     Memory(Arc<Mutex<Vec<Email>>>),
+    // samples: mailer variants
 }
 
 impl Mailer {
@@ -153,6 +170,7 @@ impl Mailer {
                 tracing::info!(to = %email.to, subject = %email.subject, "email not sent (no SMTP_URL configured)");
                 Ok(())
             }
+            // samples: mailer deliver
             Self::Memory(outbox) => {
                 validate(&email)?;
                 outbox
@@ -184,6 +202,7 @@ impl Mailer {
             Self::Local { .. } => "local (dev mailbox)",
             Self::Log => "log (not sent)",
             Self::Memory(_) => "memory (tests)",
+            // samples: mailer kinds
         }
     }
 }
