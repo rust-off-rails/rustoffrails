@@ -18,9 +18,9 @@ if [ -x bin/tailwindcss ] && bin/tailwindcss --help 2>/dev/null | grep -q "${TAI
 fi
 
 echo "fetching tailwindcss $TAILWIND_VERSION ($asset)"
-curl -sSLf "$base/$asset" -o bin/tailwindcss
+curl -sSLf --retry 4 --retry-all-errors "$base/$asset" -o bin/tailwindcss
 chmod +x bin/tailwindcss
-expected=$(curl -sSLf "$base/sha256sums.txt" | grep "/$asset\$" | awk '{print $1}')
+expected=$(curl -sSLf --retry 4 --retry-all-errors "$base/sha256sums.txt" | grep "/$asset\$" | awk '{print $1}')
 actual=$(shasum -a 256 bin/tailwindcss | awk '{print $1}')
 if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
   rm -f bin/tailwindcss
