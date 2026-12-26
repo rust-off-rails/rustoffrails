@@ -13,6 +13,7 @@ DEV_DATABASE:   sqlite (storage/development.sqlite3)
 PROD_DATABASE:  {{postgres | sqlite}}
 DEPLOY_TARGET:  {{later | fly | kamal | railway | render}}
 ACCOUNTS:       {{none | <methods>[ invite]: password | magic-link | password+magic-link, then " invite" when sign-up is closed}}  ROLES: {{none | admin+member | …}}  TENANCY: {{per-user | teams | shared | none}}
+ACCESS:         {{owner | permissions | public}}   (what decides who sees a record: owner = whose it is, permissions = roles, public = no private records)
 EMAIL:          dev: local mailbox (/dev/mailbox); prod: {{smtp via <provider> | not yet (logged only)}}
 ```
 
@@ -20,16 +21,17 @@ EMAIL:          dev: local mailbox (/dev/mailbox); prod: {{smtp via <provider> |
 
 Each line is a mistake an agent shipped. The check that catches it is in parentheses.
 
-- **NEVER look a record up without the actor.** `<model>::find_for(db, &user, id)`, never `find(db, id)`; raw `find`/`destroy` stay `pub(in crate::models)` (`guard_test.rs`, `tenancy_test.rs`, `offrails check`).
+- **NEVER look a private record up without checking who asks.** The `ACCESS` header says how. `owner`: `<model>::find_for(db, &user, id)`, never `find(db, id)`; raw `find`/`destroy` stay `pub(in crate::models)` (`guard_test.rs`, `tenancy_test.rs`). `permissions`: a lookup that takes the actor and checks the permission; a raw one in a handler ends with `// unscoped: <what checks access instead>` (`access_test.rs`). Both: `offrails check`.
 - **NEVER call work done while `sh .offrails/tools/offrails-check` prints a `FAIL`,** or any Definition of Done command fails or was skipped without saying so.
 - **NEVER add a retry, watchdog, reload cap, `sleep` or raised limit without evidence** (the failing request, its status and protocol) and a `docs/decisions.md` line citing it (`.offrails/workflow.md#when-something-fails`).
 - **NEVER serve a browser an untrusted certificate, or test login with certificate errors ignored.** Chrome drops `Set-Cookie` after "Proceed (unsafe)", so login bounces. HTTPS in development only with mkcert (`bin/dev-cert`), else the http URL `bin/dev` prints; smokes run with no certificate overrides (`run.sh login`).
 - **NEVER ship a light surface, dark text or faint tone without its `dark:` partner** (a `bg-white` card under a dark body: 1.09:1). The palette is in `.offrails/guides/views.md#dark-mode` (`tests/app/theme_test.rs`, `run.sh a11y` in light and dark).
 - **NEVER guess the running app's state.** Ask it: `curl -s $URL/dev/introspect.json` (migrations, CSS staleness, protocol, streams) or `cargo run -q -- introspect`.
 - **NEVER pick files by loose prefix, depend on `HashMap` order, or hash files per request** (`kernel/assets.rs` uniqueness test).
-- **NEVER change a header line (`FRONTEND_MODE`, `ISLANDS`, `UI_LIBRARY`, `TENANCY`, `FRAMEWORK`) without the code to match**, and never leave `FRAMEWORK` behind `.offrails/VERSION` (`offrails check`).
-- **NEVER tick an acceptance criterion without a test that cites its id,** or write a Security row without a test name (`offrails check`).
-- **NEVER edit `.offrails/` or delete a `docs/decisions.md` line.** Supersede it with a new line (`.offrails/workflow.md#decisions`).
+- **NEVER change a header line (`FRONTEND_MODE`, `ISLANDS`, `UI_LIBRARY`, `TENANCY`, `ACCESS`, `FRAMEWORK`) without the code to match**, and never leave `FRAMEWORK` behind `.offrails/VERSION` (`offrails check`).
+- **NEVER tick an acceptance criterion without a test that cites its id in its own doc comment** (a mention in other code isn't evidence), or write a Security row without a test name (`offrails check`).
+- **NEVER ignore an advisory in `deny.toml` without a reason and `recheck YYYY-MM-DD`,** or move the date without looking again (`offrails check` `[advisories]`).
+- **NEVER edit `.offrails/`, or delete or reword a decision** (`docs/decisions.md`, `docs/decisions/`). Supersede it with a new line (`.offrails/workflow.md#decisions`).
 - **NEVER give an `id` or `*_id` a 32-bit column, or let the suite run only on SQLite.** `big_pk_auto`/`big_integer` and `i64`; `INT4` ids made every Postgres write a 500 behind a green SQLite suite (`offrails check` `[ids]`, `[postgres]`).
 - **NEVER bind development to `0.0.0.0` or drop the Host check to "make it work".** `/dev` has no login: the mailbox holds every sign-in link. A dev container or a phone sets `APP_BIND=0.0.0.0` and `APP_ALLOWED_HOSTS` on purpose (`offrails check` `[bind]`, `development_refuses_a_rebound_host_name`).
 - **NEVER `pkill`/`killall`, or kill by name or pattern.** Stop the PID file you started: `kill "$(cat storage/pids/dev-$PORT.pid)"` for `bin/dev` (it stops its whole tree), `serve-$PORT.pid` for a plain `serve` (`.offrails/cli.md#running-the-app-from-an-agent`). Killing only `bin/dev`'s listener leaves its watchers running.

@@ -10,12 +10,12 @@
 # Assets (stable names so https://github.com/<repo>/releases/latest/download/<asset> works):
 #   rustoffrails.tar.gz   the whole framework under rustoffrails/, skills and hooks included
 #                         (~/.offrails serves Codex and other agents, not only the plugin)
-#   install.sh            the installer, also served at https://rustoffrails.org/install.sh
+#   install.sh            the installer
 #   checksums.txt         SHA-256 of both, verified by install.sh
 set -eu
 
 cd "$(dirname "$0")/../.."
-REPO="rust-off-rails/rustoffrails"
+REPO="LeeSomm/rustoffrails"
 DRY=0; BUILD_ONLY=0; WORKTREE=0; OUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -74,22 +74,12 @@ echo "Built Rust off Rails $VERSION in $OUT:"
 for f in rustoffrails.tar.gz install.sh checksums.txt; do printf '  %s  %s bytes\n' "$f" "$(wc -c <"$OUT/$f" | tr -d ' ')"; done
 [ "$BUILD_ONLY" = 1 ] && exit 0
 
-# The site keeps serving the previous release until it is updated (#25).
-website_steps() {
-  echo "Then update rustoffrails.org, which serves /install.sh, /docs, /changelog and the MCP answers"
-  echo "from its own copy of the release:"
-  echo "  1. re-vendor .offrails/ in the website repo from $TAG"
-  echo "  2. bin/releases add $VERSION"
-  echo "  3. deploy, then check https://rustoffrails.org/install.sh and /changelog name $VERSION"
-}
-
 notes=$(awk -v v="$VERSION" '$0 ~ "^## "v" " {f=1; next} f && /^## / {exit} f' CHANGELOG.md)
 [ -n "$notes" ] || { echo "release: CHANGELOG.md has no '## $VERSION (…)' section" >&2; exit 1; }
 if [ "$DRY" = 1 ]; then
   echo "Dry run. Would run:"
   echo "  git tag -a $TAG -m 'Rust off Rails $VERSION' && git push origin $TAG"
   echo "  gh release create $TAG $OUT/rustoffrails.tar.gz $OUT/install.sh $OUT/checksums.txt --repo $REPO --title 'Rust off Rails $VERSION' --notes <CHANGELOG section, $(printf '%s' "$notes" | wc -l | tr -d ' ') lines>"
-  website_steps
   exit 0
 fi
 git tag -a "$TAG" -m "Rust off Rails $VERSION"
@@ -97,4 +87,3 @@ git push origin "$TAG"
 printf '%s\n' "$notes" | gh release create "$TAG" "$OUT/rustoffrails.tar.gz" "$OUT/install.sh" "$OUT/checksums.txt" \
   --repo "$REPO" --title "Rust off Rails $VERSION" --notes-file -
 echo "Released $TAG: https://github.com/$REPO/releases/tag/$TAG"
-website_steps

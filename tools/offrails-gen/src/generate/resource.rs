@@ -933,7 +933,7 @@ pub fn plan(info: &AppInfo, args: &[String], flags: &Flags) -> Result<Plan> {
     ));
     if spec.scope == Scope::User && !info.tenancy_suites() {
         plan.next.push(
-            "AGENTS.md says TENANCY: none, and these records belong to users: set `TENANCY: per-user` (offrails-check then requires the tenancy suites, which are in)".into(),
+            "AGENTS.md says TENANCY: none, and these records belong to users: set `TENANCY: per-user` and `ACCESS: owner` (offrails-check then requires the tenancy suites, which are in)".into(),
         );
     }
     if spec.scope == Scope::Public {

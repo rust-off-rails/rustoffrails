@@ -26,7 +26,8 @@ Rails asked its questions through `rails new` flags. Off Rails asks them in conv
    a) Each user owns their own records (Recommended)
    b) Teams/workspaces: users belong to an organization and share its records (multi-tenant)
    c) Everything is shared by all logged-in users
-   Records as `TENANCY: per-user | teams | shared`. With no accounts, skip this question and record `TENANCY: none`.
+   Records as `TENANCY: per-user | teams | shared`. With no accounts, skip this question and record `TENANCY: none`, `ACCESS: public`.
+   Then what decides who sees a record, as `ACCESS: owner | permissions | public`: `owner` when it's whose record it is (a and b); `permissions` when roles or permissions decide (c with roles: internal tools, regulated systems), which may go with `TENANCY: none`; `public` only while no record is private.
 4. **Roles?** a) None (Recommended) b) Admin + member c) Custom (describe)
 
 ### Round 2: the shape of the build

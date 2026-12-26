@@ -1,5 +1,5 @@
 name: "Bug"
-description: The installer, the offrails CLI, a generator or the template app is broken. For wrong docs, use "Doc bug"; for a bug in a part, open it in rust-off-rails/samples.
+description: The installer, the offrails CLI, a generator or the template app or a part is broken. For wrong docs, use "Doc bug".
 labels: ["bug"]
 body:
   - type: input

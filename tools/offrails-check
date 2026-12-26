@@ -12,14 +12,25 @@ set -eu
 usage() {
   cat <<'EOF'
 Usage: offrails-check [APP_DIR]
+       offrails-check --write-access-baseline [APP_DIR]
 
 Checks a Rust off Rails app (default: the current directory):
   header       AGENTS.md header is complete and consistent (.offrails/VERSION, UI_LIBRARY, web/)
-  ac           every AC-<feature>-<n> in product/ (not struck through) is cited by a test
+  ac           every AC-<feature>-<n> in product/ (not struck through) is cited in the doc comment
+               (///) of a Rust test that runs (#[test], #[tokio::test]; not #[ignore]), or in a
+               browser/TypeScript test file. A mention in ordinary code or a comment isn't evidence
   security     every feature has the STRIDE Security table, and every test it names exists
                (a category that can't apply: | <Category> | n/a: <why> | — | — |)
-  tenancy      TENANCY != none: tests/app/tenancy_test.rs and guard_test.rs exist and are registered
-  guard        TENANCY != none: no unscoped lookups in src/{controllers,channels,graphql,api}
+  access       ACCESS (owner | permissions | public) says how the app decides who sees a record; an
+               app with accounts must say it. permissions: tests/app/access_test.rs exists, is
+               registered and walks ROUTES
+  tenancy      ACCESS: owner: tests/app/tenancy_test.rs and guard_test.rs exist and are registered
+  guard        ACCESS: owner: no unscoped lookups in src/{controllers,channels,graphql,api}.
+               ACCESS: permissions: each one ends with "// unscoped: <reason>", or is counted in
+               tests/app/access_baseline.txt, whose counts may only go down
+               (--write-access-baseline writes it, and refuses to raise a count)
+  advisories   every advisory ignored in deny.toml has a "recheck YYYY-MM-DD" that hasn't passed
+  decisions    docs/decisions.md is small enough to read (DECISIONS_MAX_KB, default 40; warning only)
   env          every env var name in src/config.rs (a "SCREAMING_SNAKE" literal) is in .env.example
   ids          no id / *_id column is a 32-bit integer in migration/src, and no entity id is i32
   postgres     tests/app/support.rs reads TEST_DATABASE_URL (the suite can run on Postgres)
@@ -39,8 +50,10 @@ Exit status: 0 when there are no errors (warnings allowed), 1 otherwise, 2 on ba
 EOF
 }
 
+WRITE_BASELINE=0
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
+  --write-access-baseline) WRITE_BASELINE=1; shift ;;
   -*) usage >&2; exit 2 ;;
 esac
 APP=${1:-.}
@@ -55,6 +68,38 @@ pass() { printf 'ok   [%s] %s\n' "$1" "$2"; }
 
 # Directories that may hold tests (Rust unit tests live in src/, browser tests in tests/e2e or web/).
 test_dirs() { for d in tests src web/src web/e2e e2e; do [ -d "$d" ] && printf '%s\n' "$d"; done; return 0; }
+
+# Every AC id a test cites, one per line. Rust: the doc comment of a test function that runs, so an
+# implementation note, a module comment or an #[ignore]d test proves nothing. Browser and TypeScript
+# tests have no doc comments to parse: a mention in the test file counts.
+cited_ids() {
+  {
+    for d in tests src; do [ -d "$d" ] && find "$d" -name '*.rs' -type f; done | sort | while IFS= read -r f; do
+      # A newline between files, so one's last doc comment never reaches the next one's first test.
+      cat "$f"; printf '\n\n'
+    done | awk '
+      function flush() { doc = ""; test = 0; ignored = 0; attr = 0 }
+      {
+        line = $0; sub(/^[[:space:]]+/, "", line)
+        if (attr) { if (line ~ /\]$/) attr = 0; next }
+        if (line ~ /^\/\/\//) { doc = doc " " line; next }
+        if (line ~ /^#\[/) {
+          if (line ~ /^#\[([a-z_]+::)*test[](]/) test = 1
+          if (line ~ /^#\[ignore/) ignored = 1
+          if (line !~ /\]/) { attr = 1; next }
+          if (line !~ /\][[:space:]]*(pub(\([a-z]+\))?[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]/) next
+          sub(/^.*\][[:space:]]*/, "", line)
+        }
+        if (line ~ /^\/\//) next
+        if (test && !ignored && line ~ /^(pub(\([a-z]+\))?[[:space:]]+)?(async[[:space:]]+)?fn[[:space:]]/) print doc
+        flush()
+      }'
+    for d in tests web e2e; do
+      [ -d "$d" ] && find "$d" -name node_modules -prune -o -type f \
+        \( -name '*.test.*' -o -name '*.spec.*' -o -name '*.mjs' \) ! -name '*.rs' -exec cat {} +
+    done
+  } | grep -oE 'AC-[A-Za-z0-9_-]+-[0-9]+' | sort -u || true
+}
 
 # ---- header ------------------------------------------------------------------------------------
 if [ ! -f AGENTS.md ]; then
@@ -87,7 +132,39 @@ MODE=$(hdr FRONTEND_MODE)
 ISLANDS=$(hdr ISLANDS)
 UI=$(hdr UI_LIBRARY)
 TENANCY=$(hdr TENANCY)
+ACCOUNTS=$(hdr ACCOUNTS)
+ACCESS=$(hdr ACCESS)
 header_ok=1
+
+# ---- who may see a record -----------------------------------------------------------------------
+# TENANCY says whose data is kept apart; ACCESS says what decides. They were one line once, so an app
+# with accounts and permission-based access had to say "TENANCY: none", which switched every access
+# gate off without a word.
+access_said=$ACCESS
+if [ -z "$ACCESS" ]; then
+  if [ -n "$TENANCY" ] && [ "$TENANCY" != none ]; then
+    ACCESS=owner
+  elif [ -n "$ACCOUNTS" ] && [ "$ACCOUNTS" != none ]; then
+    fail access "this app has accounts (ACCOUNTS: $ACCOUNTS) and AGENTS.md doesn't say how access is decided" \
+      "add an ACCESS line to the header: owner (records belong to a user or team), permissions (roles and permissions decide), or public (.offrails/guides/models.md#scoped-lookups-tenancy)"
+  else
+    ACCESS=public
+  fi
+fi
+case "$ACCESS" in
+  owner)
+    if [ -z "$TENANCY" ] || [ "$TENANCY" = none ]; then
+      fail access "ACCESS: owner needs TENANCY: per-user | teams | shared (found '${TENANCY:-nothing}')" \
+        "set TENANCY to whose records are kept apart, or ACCESS: permissions if roles decide"
+    fi ;;
+  public)
+    if [ -n "$access_said" ] && [ -n "$ACCOUNTS" ] && [ "$ACCOUNTS" != none ]; then
+      warn access "ACCESS: public in an app with accounts: no access gate runs" \
+        "right only while no record is private; the first private one makes it ACCESS: owner or permissions"
+    fi ;;
+  permissions|"") ;;
+  *) fail access "ACCESS is '$ACCESS'; expected owner | permissions | public" ;;
+esac
 
 for key in FRAMEWORK FRONTEND_MODE ACCOUNTS TENANCY; do
   if ! grep -q "$key:" AGENTS.md; then
@@ -136,8 +213,8 @@ fi
 
 # ---- acceptance criteria -------------------------------------------------------------------------
 if [ -d product ]; then
-  dirs=$(test_dirs)
   ac_total=0; ac_missing=0; ac_unticked=0
+  cited=$(cited_ids)
   # Definition lines: "- [x] AC-x-1: …", "- [ ] AC-x-1: …" or "- AC-x-1: …". Struck (~~AC-…~~) ones are dropped.
   ac_lines=$(grep -rhE '^[[:space:]]*[-*][[:space:]]+(\[[ xX]\][[:space:]]+)?AC-[A-Za-z0-9_-]+-[0-9]+' product 2>/dev/null \
     | grep -v '~~AC-' || true)
@@ -145,11 +222,10 @@ if [ -d product ]; then
   for id in $ac_ids; do
     ac_total=$((ac_total + 1))
     file=$(grep -rlE "$id([^0-9]|\$)" product | head -n1)
-    # shellcheck disable=SC2086  # $dirs is a newline-separated list of directory names
-    if [ -z "$dirs" ] || ! grep -rqE "$id([^0-9]|\$)" $dirs 2>/dev/null; then
+    if ! printf '%s\n' "$cited" | grep -qxF -- "$id"; then
       ac_missing=$((ac_missing + 1))
       fail ac "$id ($file) is not cited by any test" \
-        "write the test that proves it, with '/// $id' in its doc comment (strike the criterion through if the human dropped it)"
+        "write the test that proves it, with '/// $id' in its own doc comment, above #[test] or #[tokio::test]; a mention elsewhere doesn't count (strike the criterion through if the human dropped it)"
     elif printf '%s\n' "$ac_lines" | grep -E "$id([^0-9]|\$)" | grep -q '\[ \]'; then
       ac_unticked=$((ac_unticked + 1))
       warn ac "$id ($file) is cited by a test but still unticked" "tick it ([x]) once that test passes on SQLite and Postgres"
@@ -221,10 +297,10 @@ ROWS
 fi
 
 # ---- tenancy suites -----------------------------------------------------------------------------
-if [ -n "$TENANCY" ] && [ "$TENANCY" != none ]; then
+if [ "$ACCESS" = owner ]; then
   for f in tenancy_test guard_test; do
     if [ ! -f "tests/app/$f.rs" ]; then
-      fail tenancy "TENANCY: $TENANCY but tests/app/$f.rs is missing" \
+      fail tenancy "ACCESS: owner (TENANCY: $TENANCY) but tests/app/$f.rs is missing" \
         "generate it from .offrails/guides/test-standards.md#4-tenant-isolation-suite-every-app-with-accounts"
     elif ! grep -qE "^[[:space:]]*mod $f;" tests/app/main.rs 2>/dev/null; then
       fail tenancy "tests/app/$f.rs exists but tests/app/main.rs has no 'mod $f;', so it never runs" \
@@ -239,8 +315,69 @@ if [ -n "$TENANCY" ] && [ "$TENANCY" != none ]; then
   fi
 fi
 
+# ---- access suite (ACCESS: permissions) ---------------------------------------------------------
+if [ "$ACCESS" = permissions ]; then
+  if [ ! -f tests/app/access_test.rs ]; then
+    fail access "ACCESS: permissions but tests/app/access_test.rs is missing" \
+      "write it from .offrails/guides/test-standards.md#access-suite-access-permissions: every private route, with and without the permission"
+  elif ! grep -qE '^[[:space:]]*mod access_test;' tests/app/main.rs 2>/dev/null; then
+    fail access "tests/app/access_test.rs exists but tests/app/main.rs has no 'mod access_test;', so it never runs" \
+      "add 'mod access_test;' to tests/app/main.rs"
+  elif ! grep -q 'ROUTES' tests/app/access_test.rs; then
+    fail access "tests/app/access_test.rs doesn't walk ROUTES, so new routes go untested" \
+      "loop over ROUTES (.offrails/guides/test-standards.md#access-suite-access-permissions)"
+  else
+    pass access "ACCESS: permissions, tests/app/access_test.rs registered and walking ROUTES"
+  fi
+fi
+
 # ---- guard patterns -----------------------------------------------------------------------------
-if [ -n "$TENANCY" ] && [ "$TENANCY" != none ]; then
+BASELINE=tests/app/access_baseline.txt
+# "<count> <file>" per handler file with unmarked raw lookups. A line counts once.
+raw_lookups() {
+  for d in src/controllers src/channels src/graphql src/api; do
+    [ -d "$d" ] && grep -rnF --include='*.rs' -e 'RequireUser(_' -e 'ApiUser(_' -e '::find(' \
+      -e '::destroy(' -e '::all(' -e '::find_system(' -e 'Entity::find' "$d" 2>/dev/null
+  done | grep -vE '// unscoped:[[:space:]]*[^[:space:]]' \
+    | awk -F: '{ line = $0; sub(/^[^:]*:[^:]*:[[:space:]]*/, "", line); if (line !~ /^\/\//) n[$1]++ }
+        END { for (f in n) print n[f], f }' | sort -k2 || true
+}
+if [ "$WRITE_BASELINE" = 1 ] && [ "$ACCESS" != permissions ]; then
+  fail guard "--write-access-baseline is for ACCESS: permissions; this app is ACCESS: ${ACCESS:-unset}"
+fi
+if [ "$ACCESS" = permissions ]; then
+  now=$(raw_lookups)
+  # Files over their allowance: "<count> <allowed> <file>".
+  if [ -f "$BASELINE" ]; then allowed=$(grep -E '^[0-9]+ ' "$BASELINE" || true); else allowed=""; fi
+  over=$( { printf '%s\n' "$allowed" | sed 's/^/A /'; printf '%s\n' "$now" | sed 's/^/N /'; } \
+    | awk '$1 == "A" && NF == 3 { a[$3] = $2 } $1 == "N" && NF == 3 && $2 > a[$3] + 0 { print $2, a[$3] + 0, $3 }')
+  total=$(printf '%s\n' "$now" | awk '{ n += $1 } END { print n + 0 }')
+  was=$(printf '%s\n' "$allowed" | awk '{ n += $1 } END { print n + 0 }')
+  if [ "$WRITE_BASELINE" = 1 ] && { [ ! -f "$BASELINE" ] || [ -z "$over" ]; }; then
+    {
+      echo "# Raw lookups in handlers from before ACCESS: permissions was checked: <count> <file>."
+      echo "# Counts only go down: use a lookup that takes the actor, or end the line with"
+      echo "# '// unscoped: <reason>', then: sh .offrails/tools/offrails-check --write-access-baseline"
+      printf '%s\n' "$now" | grep . || true
+    } > "$BASELINE"
+    pass guard "$BASELINE written: $total raw lookup(s) to review"
+  elif [ -n "$over" ]; then
+    while read -r n max f; do
+      fail guard "$f: $n raw lookup(s) without a reason, $max allowed by $BASELINE"
+    done <<OVER
+$over
+OVER
+    printf '     fix: use a lookup that takes the actor and checks the permission, or end the line with\n'
+    printf "          '// unscoped: <what checks access instead>' (.offrails/guides/models.md#scoped-lookups-tenancy)\n"
+  elif [ "$total" -lt "$was" ]; then
+    warn guard "$BASELINE allows $was raw lookups and $total are left" "lock the gain in: sh .offrails/tools/offrails-check --write-access-baseline"
+  elif [ "$total" -gt 0 ]; then
+    pass guard "no new raw lookups in handlers ($total from before, in $BASELINE)"
+  else
+    pass guard "every raw lookup in a handler gives its reason"
+  fi
+fi
+if [ "$ACCESS" = owner ]; then
   hdirs=""
   for d in src/controllers src/channels src/graphql src/api; do [ -d "$d" ] && hdirs="$hdirs $d"; done
   guard_hits=0
@@ -288,6 +425,42 @@ if [ -f src/config.rs ]; then
     else
       pass env "$env_total env vars in src/config.rs, all in .env.example"
     fi
+  fi
+fi
+
+# ---- advisory exceptions ------------------------------------------------------------------------
+# An ignored advisory is a decision with an end date. cargo-deny doesn't read the reason, so without
+# this an exception outlives its recheck date in silence.
+if [ -f deny.toml ]; then
+  today=${OFFRAILS_TODAY:-$(date +%Y-%m-%d)}
+  adv_total=0; adv_bad=0
+  adv=$(grep -vE '^[[:space:]]*#' deny.toml | tr '\n' ' ' | grep -oE '(id[[:space:]]*=[[:space:]]*)?"RUSTSEC-[0-9]+-[0-9]+"[^}]*' || true)
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    adv_total=$((adv_total + 1))
+    id=$(printf '%s\n' "$entry" | grep -oE 'RUSTSEC-[0-9]+-[0-9]+' | head -n1)
+    due=$(printf '%s\n' "$entry" | grep -oE 'recheck [0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1 | cut -d' ' -f2 || true)
+    if [ -z "$due" ]; then
+      adv_bad=$((adv_bad + 1))
+      fail advisories "deny.toml ignores $id with no recheck date" \
+        "write { id = \"$id\", reason = \"why it can't be reached; recheck YYYY-MM-DD\" }"
+    elif [ "$(printf '%s' "$due" | tr -d -)" -lt "$(printf '%s' "$today" | tr -d -)" ]; then
+      adv_bad=$((adv_bad + 1))
+      fail advisories "deny.toml ignores $id, whose recheck date ($due) has passed" \
+        "look again: upgrade and drop the entry, or confirm it still can't be reached, say so in the reason and set a new date"
+    fi
+  done <<ADV
+$adv
+ADV
+  [ "$adv_bad" = 0 ] && pass advisories "$adv_total ignored advisories in deny.toml, none past its recheck date"
+fi
+
+# ---- decisions log (warning) --------------------------------------------------------------------
+if [ -f docs/decisions.md ]; then
+  kb=$(($(wc -c < docs/decisions.md) / 1024)); max=${DECISIONS_MAX_KB:-40}
+  if [ "$kb" -gt "$max" ]; then
+    warn decisions "docs/decisions.md is $kb KB (over $max): too long to read before a change" \
+      "move its lines, unedited, into docs/decisions/<topic>.md and keep the index (.offrails/workflow.md#decisions)"
   fi
 fi
 
@@ -400,7 +573,7 @@ fi
 # {# offrails-check: classes ok #} (a reason after "ok" is welcome).
 # A line a part ships as it is (in .offrails/template/parts/<part>/files/<the same path>, crate names
 # aside, or in a part's wiring, sample.toml) is skipped: moving it onto the kit is the part's job,
-# in rust-off-rails/samples, and update-part merges from that copy. A line the app wrote or edited
+# in the framework's template/parts/, and update-part merges from that copy. A line the app wrote or edited
 # is the app's, and checked.
 crate_name=$(awk -F'"' '/^name *= */ { print $2; exit }' Cargo.toml 2>/dev/null || true)
 if [ -d templates ]; then
@@ -453,7 +626,7 @@ if [ -d templates ]; then
     pass classes "no long ad-hoc class lists on buttons and inputs"
   fi
   if [ "${part_hits:-0}" -gt 0 ]; then
-    printf '     [classes] skipped %s line(s) the installed parts ship as they are (the samples repo moves them onto the kit)\n' "$part_hits"
+    printf '     [classes] skipped %s line(s) the installed parts ship as they are (fix them in the framework, template/parts/)\n' "$part_hits"
   fi
 fi
 

@@ -6,7 +6,7 @@ Rust off Rails has one founding rule: **all code is written by AI** ([doctrine Â
 
 - **AI-written code is the ideal.** Docs, generators, skills, hooks and scripts in this repo are written by coding agents, steered by people, and that is the way we prefer to contribute too.
 - **Hand-written code is fine too.** Send it. Ideally an AI model reviews it before it's merged (we'll run one over the pull request, or you can ask yours to). If you wrote it by hand because an agent got something wrong, tell us what happened (which agent and model, what you tried): we can often turn that into a doc fix, so agents get it right next time.
-- **The template is code the framework ships; parts come from the samples repo.** Since 0.7.1 the framework ships the app skeleton as real, tested files ([template/](template/README.md)) that agents copy and then own; the guides stay the spec for why. Agent-written changes to `template/app/` are welcome with the same evidence as a doc fix (`tools/ci/test-template.sh` green on both databases). The optional parts in `template/parts/` are the [rust-off-rails/samples](https://github.com/rust-off-rails/samples), synced verbatim by `tools/sync-parts.sh`: changes to a part go to that repo. A guide rule a sample exposed as wrong is a doc fix here.
+- **The template and its parts are code the framework ships.** Since 0.7.1 the framework ships the app skeleton as real, tested files ([template/](template/README.md)) that agents copy and then own; the guides stay the spec for why. Agent-written changes to `template/app/` are welcome with the same evidence as a doc fix (`tools/ci/test-template.sh` green on both databases). The optional parts in `template/parts/` started as the upstream samples and are maintained here ([upstream](UPSTREAM.md)). A guide rule a sample exposed as wrong is a doc fix here.
 
 ## Great contributions
 
@@ -25,7 +25,6 @@ Rust off Rails has one founding rule: **all code is written by AI** ([doctrine Â
 - Keep the voice: terse, opinionated, written for agents.
 - Never weaken a security rule without a security review in the PR.
 - Write each **App migration** step for an app that didn't come from the current template. An app built from older guides keeps code in other files, so *Detect* searches `src/` (`grep -rn <symbol> src/`), not one file, and *Converge* names the symbol as well as its template path ("add it next to `ClientIp`, wherever the app defines it").
-- In a CHANGELOG entry, cite a samples change by its PR (`rust-off-rails/samples#2`), not its commit hash: hashes change when a branch is rebased.
 - CI runs the template's suite on Postgres and SQLite on Linux (`template`), and on SQLite only on macOS and Windows (`template-os`): production Postgres runs on Linux, and the other OSes are where people develop.
 - Run before opening a PR: `claude plugin validate . --strict`, and make sure every Markdown link resolves (CI checks both).
 

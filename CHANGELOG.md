@@ -6,6 +6,33 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## Unreleased
+
+### What's new
+
+- **This is now a fork with its own releases** ([UPSTREAM](UPSTREAM.md)). The plugin, installer and release script point here, and the parts are maintained here.
+- **The header says how access is decided.** `ACCESS: owner | permissions | public` is separate from `TENANCY`, so an app where roles decide has gates of its own instead of none.
+- **Only a test that runs is evidence for a criterion.** An id in ordinary code or an ignored test no longer counts.
+- **Advisory exceptions end.** One past its recheck date, or without one, fails the check.
+- **The decisions log can be split by topic,** with an index of what holds now.
+
+### Breaking changes
+
+- An app with accounts and `TENANCY: none` fails `offrails-check` until its header has an `ACCESS` line.
+- A criterion cited only outside a running test's doc comment fails.
+- An ignored advisory without a current `recheck YYYY-MM-DD` fails.
+
+### Upgrading
+
+The entries below have the steps; [upgrade](generators/upgrade.md) is the whole procedure. Claude Code: remove the upstream marketplace and add `LeeSomm/rustoffrails`.
+
+### Full list of changes
+
+- **`ACCESS` header** (`tools/offrails-check`, `blueprints/AGENTS.md`, [models](guides/models.md#scoped-lookups-tenancy), [test-standards](guides/test-standards.md#access-suite-access-permissions)). *App migration:* *Detect:* `grep ACCESS: AGENTS.md`. *Converge:* add the line under `ACCOUNTS`, and replace the "NEVER look a record up" rule with the blueprint's. `TENANCY` other than `none` → `ACCESS: owner`. Roles decide → `ACCESS: permissions`: write or register `tests/app/access_test.rs`, then record existing raw lookups with `sh .offrails/tools/offrails-check --write-access-baseline`. *Prove it:* `sh .offrails/tools/offrails-check`.
+- **Citations are read from tests** (`tools/offrails-check` `[ac]`). *App migration:* *Detect:* the check's `[ac]` lines. *Converge:* cite the id in the doc comment of the test that proves it; write the test if there is none. *Prove it:* the check, and the test on both databases.
+- **Advisory exceptions expire** (`[advisories]`). *App migration:* *Detect:* the check's `[advisories]` lines. *Converge:* upgrade and drop the entry, or confirm it still can't be reached and set a new date. *Prove it:* `cargo deny check` and the check.
+- **Decisions by topic** ([workflow](workflow.md#decisions); `[decisions]`, warning only). *App migration (optional):* move lines unedited into `docs/decisions/<topic>.md`, leave `installed sample …` lines, write the index. *Prove it:* every old line is still in one of the files.
+
 ## 0.7.8 (2026-12-22)
 
 ### What's new

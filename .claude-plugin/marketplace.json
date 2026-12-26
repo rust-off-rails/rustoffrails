@@ -1,7 +1,7 @@
 {
   "name": "offrails",
   "description": "Rust off Rails: the AI-only Rust web framework",
-  "owner": { "name": "Daniel CJ" },
+  "owner": { "name": "LeeSomm" },
   "plugins": [
     {
       "name": "offrails",

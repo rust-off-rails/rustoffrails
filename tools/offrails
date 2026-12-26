@@ -6,7 +6,7 @@ set -eu
 OFFRAILS_HOME="${OFFRAILS_HOME:-$HOME/.offrails}"
 BIN_DIR="${OFFRAILS_BIN_DIR:-$HOME/.local/bin}"
 FW="$OFFRAILS_HOME/current"
-INSTALLER_URL="https://rustoffrails.org/install.sh"
+INSTALLER_URL="https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 die()  { printf 'offrails: %s\n' "$*" >&2; exit 1; }
@@ -85,7 +85,7 @@ EOF
     update) cat <<'EOF'
 Usage: offrails update [installer options]
 
-Downloads and runs the latest installer (rustoffrails.org/install.sh), then run
+Downloads and runs the latest installer (this fork's latest GitHub release), then run
 `offrails upgrade` in each app. Installer options (e.g. --version 0.6.0, --yes) pass through.
 EOF
       if [ -f "$FW/install.sh" ]; then printf '\n'; sh "$FW/install.sh" --help 2>/dev/null | sed -n '/^Options/,$p' || true; fi

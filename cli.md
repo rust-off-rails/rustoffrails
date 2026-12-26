@@ -76,7 +76,7 @@ The binary embeds the `migration` crate. The Docker entrypoint (`bin/docker-entr
 | (none: ask the running app)   | `curl -s $URL/dev/introspect.json` or `cargo run -q -- introspect` ([dev-tools](guides/dev-tools.md#introspection)) |
 | `rails test`                  | `cargo nextest run` (SQLite) / `TEST_DATABASE_URL=postgres://… cargo nextest run` |
 | `rubocop`                     | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` |
-| (none: specs ↔ code gates)    | `sh .offrails/tools/offrails-check` or `offrails check`: header consistency, every AC cited, Security-table tests exist, tenancy suites, no unscoped lookups, `.env.example` complete, 64-bit ids, tests that can run on Postgres, development bound to this machine with a Host check. Exit 1 on any `FAIL`; runs in CI ([workflow](workflow.md#definition-of-done)) |
+| (none: specs ↔ code gates)    | `sh .offrails/tools/offrails-check` or `offrails check`: header consistency, every AC cited by a real test, Security-table tests exist, how access is decided (`ACCESS`) and its suites, no unscoped lookups, no advisory exception past its recheck date, `.env.example` complete, 64-bit ids, tests that can run on Postgres, development bound to this machine with a Host check. Exit 1 on any `FAIL`; runs in CI ([workflow](workflow.md#definition-of-done)) |
 | `brakeman`                    | `guides/security.md` checklist (+ optional `cargo audit`) |
 | `rails assets:precompile`     | `htmx`: `bin/tailwindcss -i assets/app.css -o static/app.css --minify`. `inertia`/`spa`: `pnpm --dir web build` |
 | `yarn test`                   | `pnpm --dir web test --run` (Vitest) |

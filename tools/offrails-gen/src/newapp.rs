@@ -472,7 +472,7 @@ pub fn run(fw: &Path, o: &NewOptions) -> Result<()> {
     // AGENTS.md and product/README.md come from the blueprints, the one copy of each.
     let mut agents = util::read_text(&fw.join("blueprints").join("AGENTS.md"))?;
     let api = if o.mode == "api" { "rest" } else { "none" };
-    let header: [(&str, String); 11] = [
+    let header: [(&str, String); 12] = [
         ("APP", o.crate_name.clone()),
         (
             "FRAMEWORK",
@@ -495,6 +495,10 @@ pub fn run(fw: &Path, o: &NewOptions) -> Result<()> {
         ("PROD_DATABASE", o.prod_db.clone()),
         ("DEPLOY_TARGET", "later".into()),
         ("ACCOUNTS", "none  ROLES: none  TENANCY: none".into()),
+        (
+            "ACCESS",
+            "public   (owner | permissions | public: what decides who sees a record)".into(),
+        ),
         (
             "EMAIL",
             "none (no mailer yet: cargo offrails add-part mailer adds it, with the dev mailbox)"

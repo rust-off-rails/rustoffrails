@@ -173,15 +173,82 @@ d=$(make_app env-none); make_config "$d"; rm "$d/.env.example"
 expect "config.rs without .env.example fails" "$d" 1 "there is no .env.example"
 
 d=$(make_app tenancy); rm "$d/tests/app/tenancy_test.rs"
-expect "TENANCY without tenancy_test.rs fails" "$d" 1 "TENANCY: per-user but tests/app/tenancy_test.rs is missing"
+expect "TENANCY without tenancy_test.rs fails" "$d" 1 "(TENANCY: per-user) but tests/app/tenancy_test.rs is missing"
 
 d=$(make_app unregistered); sed '/guard_test/d' "$d/tests/app/main.rs" > "$d/m" && mv "$d/m" "$d/tests/app/main.rs"
 expect "an unregistered guard_test.rs fails" "$d" 1 "has no 'mod guard_test;'"
 
 d=$(make_app none); rm "$d/tests/app/tenancy_test.rs" "$d/tests/app/guard_test.rs"
-sed 's/TENANCY: per-user/TENANCY: none/' "$d/AGENTS.md" > "$d/a" && mv "$d/a" "$d/AGENTS.md"
+sed 's/password  ROLES: none  TENANCY: per-user/none  ROLES: none  TENANCY: none/' "$d/AGENTS.md" > "$d/a" && mv "$d/a" "$d/AGENTS.md"
 grep -v -e guard_test -e tenancy_test "$d/tests/app/main.rs" > "$d/m" && mv "$d/m" "$d/tests/app/main.rs"
-expect "TENANCY: none needs no tenancy suites" "$d" 0 "0 error(s)"
+expect "no accounts, TENANCY: none: needs no tenancy suites" "$d" 0 "0 error(s)"
+
+# ACCESS: what decides who sees a record.
+# access_app <name> <ACCESS line>: accounts, TENANCY: none, no tenancy suites.
+access_app() {
+  a=$(make_app "$1"); rm "$a/tests/app/tenancy_test.rs" "$a/tests/app/guard_test.rs"
+  sed "s/^ACCOUNTS:.*/ACCOUNTS:       password  ROLES: none  TENANCY: none\\
+$2/" "$a/AGENTS.md" > "$a/a" && mv "$a/a" "$a/AGENTS.md"
+  printf 'mod notes_test;\nmod access_test;\n' > "$a/tests/app/main.rs"
+  echo '// for (method, template, handler, access) in ROUTES {}' > "$a/tests/app/access_test.rs"
+  printf '%s\n' "$a"
+}
+d=$(access_app access-unsaid "")
+expect "accounts with TENANCY: none and no ACCESS fails" "$d" 1 "doesn't say how access is decided"
+d=$(access_app access-typo "ACCESS: roles")
+expect "an unknown ACCESS fails" "$d" 1 "ACCESS is 'roles'"
+d=$(access_app access-owner "ACCESS: owner")
+expect "ACCESS: owner with TENANCY: none fails" "$d" 1 "ACCESS: owner needs TENANCY"
+d=$(access_app access-public "ACCESS: public")
+expect "ACCESS: public with accounts warns" "$d" 0 "no access gate runs" "0 error(s)"
+d=$(access_app access-perm "ACCESS: permissions")
+expect "ACCESS: permissions with its suite passes" "$d" 0 "registered and walking ROUTES" "every raw lookup in a handler gives its reason" "0 error(s)"
+echo '// nothing' > "$d/tests/app/access_test.rs"
+expect "an access suite that doesn't walk ROUTES fails" "$d" 1 "doesn't walk ROUTES"
+echo 'mod notes_test;' > "$d/tests/app/main.rs"
+expect "an unregistered access_test.rs fails" "$d" 1 "has no 'mod access_test;'"
+rm "$d/tests/app/access_test.rs"
+expect "ACCESS: permissions without access_test.rs fails" "$d" 1 "tests/app/access_test.rs is missing"
+
+d=$(access_app access-baseline "ACCESS: permissions")
+printf 'pub async fn a() {\n    note::find(db, 1);\n    note::find(db, 2);\n    note::find(db, 3); // unscoped:\n}\n' >> "$d/src/controllers/notes.rs"
+expect "raw lookups without a reason fail (an empty marker is no reason)" "$d" 1 "notes.rs: 3 raw lookup(s) without a reason, 0 allowed"
+sh "$CHECK" --write-access-baseline "$d" > /dev/null
+expect "a baseline accepts the lookups that were there" "$d" 0 "no new raw lookups in handlers (3 from before" "0 error(s)"
+echo '    note::find(db, 4);' >> "$d/src/controllers/notes.rs"
+expect "one more than the baseline fails" "$d" 1 "4 raw lookup(s) without a reason, 3 allowed"
+sh "$CHECK" --write-access-baseline "$d" > /dev/null 2>&1 || true
+expect "the baseline can't be raised" "$d" 1 "4 raw lookup(s) without a reason, 3 allowed"
+grep -v 'note::find(db, [124])' "$d/src/controllers/notes.rs" > "$d/n" && mv "$d/n" "$d/src/controllers/notes.rs"
+expect "fewer than the baseline asks to lock it in" "$d" 0 "allows 3 raw lookups and 1 are left"
+sh "$CHECK" --write-access-baseline "$d" > /dev/null
+expect "the baseline goes down" "$d" 0 "(1 from before"
+
+# Only a test that runs is evidence for a criterion.
+d=$(make_app cited-in-code)
+grep -v 'AC-notes-1' "$d/tests/app/notes_test.rs" > "$d/n" && mv "$d/n" "$d/tests/app/notes_test.rs"
+printf '/// AC-notes-1: adds a note\npub async fn create() {}\n\n// AC-notes-1\n' > "$d/src/note.rs"
+expect "a criterion cited only by ordinary code fails" "$d" 1 "AC-notes-1 (product/features/notes.md) is not cited"
+printf '/// AC-notes-1\n#[test]\n#[ignore = "slow"]\nfn adds() {}\n' > "$d/src/note.rs"
+expect "a criterion cited only by an ignored test fails" "$d" 1 "AC-notes-1 (product/features/notes.md) is not cited"
+printf 'mod tests {\n    /// Adds one (AC-notes-1).\n    // SECURITY: note\n    #[tokio::test(\n        flavor = "multi_thread"\n    )]\n    async fn adds() {}\n}\n' > "$d/src/note.rs"
+expect "a unit test's doc comment counts" "$d" 0 "0 error(s)"
+rm "$d/src/note.rs"; mkdir -p "$d/web/src"; echo '// AC-notes-1' > "$d/web/src/note.test.ts"
+expect "a TypeScript test file counts" "$d" 0 "0 error(s)"
+
+# Advisory exceptions end.
+d=$(make_app advisories)
+printf '[advisories]\nignore = [\n  # { id = "RUSTSEC-2020-0001", reason = "an example" },\n  { id = "RUSTSEC-2026-0001", reason = "not reachable; recheck 2026-12-09 or when x ships" },\n]\n' > "$d/deny.toml"
+OFFRAILS_TODAY=2026-12-09; export OFFRAILS_TODAY
+expect "an exception passes on its recheck date" "$d" 0 "1 ignored advisories" "0 error(s)"
+OFFRAILS_TODAY=2026-12-10
+expect "an exception past its recheck date fails" "$d" 1 "RUSTSEC-2026-0001, whose recheck date (2026-12-09) has passed"
+printf '[advisories]\nignore = ["RUSTSEC-2026-0002"]\n' > "$d/deny.toml"
+expect "an exception with no recheck date fails" "$d" 1 "ignores RUSTSEC-2026-0002 with no recheck date"
+unset OFFRAILS_TODAY
+
+d=$(make_app decisions); awk 'BEGIN { for (i = 0; i < 900; i++) print "2026-12-01: a decision that takes about fifty bytes" }' > "$d/docs/decisions.md"
+expect "a decisions log too long to read warns" "$d" 0 "docs/decisions.md is" "0 error(s)"
 
 d=$(make_app guard)
 cat >> "$d/src/controllers/notes.rs" <<'EOF'

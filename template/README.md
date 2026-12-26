@@ -45,7 +45,7 @@ The generators ([generators](../generators/README.md)) and `snippet add` ([snipp
 template/
   app/                 the base app: kernel, layout, error pages, assets, bin/, migration crate, tests/app, CI, Docker
   parts/<name>/        sample.toml (crates, dependencies, wiring), README.md, CHECKS.md, files/ (at app paths)
-  parts/SOURCE         the samples commit the parts were synced from (tools/sync-parts.sh)
+  parts/SOURCE         the upstream samples commit these parts started from
   snippets/<name>/     snippet.toml (a part's format + `as`, `snippets`), README.md, files/ (at app paths)
 tools/offrails-gen/    new, add-part (add), list-parts (parts), update-part, generate (g), destroy (d), snippets, snippet, vendor, verify
                        (Rust, std only; its own workspace; src/generate/ holds the generators, testdata/golden/ their golden files)
@@ -107,7 +107,7 @@ Known gaps on Windows: `bin/setup`, `bin/dev` and `bin/dev-cert` (sh), `sh .offr
 ## Keeping the template, the parts and the guides in sync
 
 - **The guides are the spec** (what each part must do, and why). The template is that spec built and tested. Where a guide used to carry a whole file the template now ships, it points at the template file instead and keeps only the excerpts that teach something, so the two can't drift.
-- **Parts come from the samples repo**, one way: `tools/sync-parts.sh <samples-checkout> <ref>` copies them verbatim and records the commit in `parts/SOURCE`. Never edit `parts/` here; fix the sample upstream, then sync.
+- **Parts are maintained here.** They started as the upstream samples at the commit in `parts/SOURCE`; fix a part in `parts/<name>/`, with its tests, and run `tools/ci/test-template.sh`. Taking an upstream fix: [upstream](../UPSTREAM.md).
 - **The base app is the framework's.** `template/app/` started as the samples repo's `host/` (2026-10-17, samples `f5541e9`); from 0.7.1 on, `host/` is generated from it (`new … offrails_host "Offrails Host"`), so parts are proven against exactly what apps get.
 - **CI proves it**: `tools/ci/test-template.sh` generates the bare app, the app with every part, and a bare app with each part added afterwards (then added again, which must change nothing), and runs the Definition of Done on both databases plus the memory budget.
 

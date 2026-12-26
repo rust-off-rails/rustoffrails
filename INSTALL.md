@@ -1,7 +1,7 @@
 # Installing Rust off Rails
 
 ```sh
-curl -fsSL https://rustoffrails.org/install.sh | sh
+curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh
 ```
 
 Read before you pipe: [`install.sh`](install.sh) is about 300 lines of POSIX shell. Run it with `--dry-run` to print the plan and every command without changing anything. Here's exactly what it does, in order.
@@ -22,7 +22,7 @@ Read before you pipe: [`install.sh`](install.sh) is about 300 lines of POSIX she
    - Re-running with the same release is a no-op.
 5. **The `offrails` command**: copies `~/.offrails/current/tools/offrails` to `~/.local/bin/offrails`. If that directory isn't on your `PATH`, it tells you the exact line to add.
 6. **Coding agents**:
-   - If `claude` (Claude Code) is on your PATH, it adds the marketplace and installs the plugin: `claude plugin marketplace add rust-off-rails/rustoffrails`, then `claude plugin install offrails@offrails --scope user`. It skips this if the plugin is already installed.
+   - If `claude` (Claude Code) is on your PATH, it adds the marketplace and installs the plugin: `claude plugin marketplace add LeeSomm/rustoffrails`, then `claude plugin install offrails@offrails --scope user`. It skips this if the plugin is already installed.
    - For Codex, Cursor or any other agent, it prints the one-line prompt that points the agent at `~/.offrails/current/AGENTS.md`.
 7. **Optional tools**: it only *detects* Docker (local Postgres, image builds, deploys), Node 24 and pnpm (only for `inertia`/`spa`/islands apps). It doesn't install them.
 
@@ -41,7 +41,7 @@ It sends no telemetry. Output is coloured only on a terminal (set `NO_COLOR=1` t
 | `OFFRAILS_BIN_DIR` | Where `offrails` goes (default `~/.local/bin`) |
 | `OFFRAILS_SOURCE` | A directory or URL holding `rustoffrails.tar.gz` + `checksums.txt` (offline installs, mirrors) |
 
-Pass options through the pipe like this: `curl -fsSL https://rustoffrails.org/install.sh | sh -s -- --dry-run`.
+Pass options through the pipe like this: `curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh -s -- --dry-run`.
 
 ## The `offrails` command
 
@@ -64,14 +64,14 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 cargo install --locked sea-orm-cli cargo-nextest cargo-watch
 
 # 2. Framework (verify the checksum yourself)
-V=0.3.0   # see https://github.com/rust-off-rails/rustoffrails/releases
-curl -fsSLO https://github.com/rust-off-rails/rustoffrails/releases/download/v$V/rustoffrails.tar.gz
-curl -fsSLO https://github.com/rust-off-rails/rustoffrails/releases/download/v$V/checksums.txt
+V=0.3.0   # see https://github.com/LeeSomm/rustoffrails/releases
+curl -fsSLO https://github.com/LeeSomm/rustoffrails/releases/download/v$V/rustoffrails.tar.gz
+curl -fsSLO https://github.com/LeeSomm/rustoffrails/releases/download/v$V/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
 mkdir -p ~/.offrails && tar -xmzf rustoffrails.tar.gz -C ~/.offrails && mv ~/.offrails/rustoffrails ~/.offrails/$V && ln -sfn $V ~/.offrails/current
 
 # 3. Claude Code plugin (or skip and point any agent at ~/.offrails/current/AGENTS.md)
-claude plugin marketplace add rust-off-rails/rustoffrails
+claude plugin marketplace add LeeSomm/rustoffrails
 claude plugin install offrails@offrails
 ```
 

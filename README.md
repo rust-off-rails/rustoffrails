@@ -57,7 +57,7 @@ We take the best ideas of two great ecosystems and bring them together in one st
 ### Install (one line)
 
 ```sh
-curl -fsSL https://rustoffrails.org/install.sh | sh
+curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh
 ```
 
 It checks for Rust (and offers rustup), installs the cargo tools the framework uses as prebuilt binaries, downloads and **SHA-256-verifies** the framework into `~/.offrails/`, installs the Claude Code plugin if `claude` is on your PATH, and adds an `offrails` command. No sudo, no telemetry, and it's safe to re-run. Add `--dry-run` to see the plan first. [INSTALL.md](INSTALL.md) explains every step, with a manual equivalent.
@@ -71,7 +71,7 @@ offrails update                                                # latest release
 ### Or by hand: Claude Code plugin
 
 ```
-/plugin marketplace add rust-off-rails/rustoffrails      # or a local checkout: /plugin marketplace add /path/to/rustoffrails
+/plugin marketplace add LeeSomm/rustoffrails      # or a local checkout: /plugin marketplace add /path/to/rustoffrails
 /plugin install offrails@offrails
 ```
 
@@ -158,7 +158,7 @@ skills/            /offrails:* skills (thin entry points into the docs above)
 hooks/             convention guards (no-ops outside Off Rails apps)
 evals/             `claude plugin eval` cases: does the framework steer agents right?
 tools/             offrails-gen/ (new, add-part, list-parts: Rust, any OS), offrails (the CLI), brand/ (favicons + social card), browser-smoke/ (kernel pages), release/, ci/
-install.sh         the one-line installer (served at rustoffrails.org/install.sh); INSTALL.md explains it
+install.sh         the one-line installer (a release asset); INSTALL.md explains it
 VERSION, CHANGELOG.md   framework version; apps record theirs in .offrails/VERSION
 ```
 
@@ -177,12 +177,11 @@ Releasing:
    If the release moves a crate in the template's `Cargo.lock` to a new major or minor version, update its row in the "Verified against" table in [stack.md](stack.md) and re-check the docs that use it; then re-date that heading.
 2. Bump `VERSION`, `.claude-plugin/plugin.json` and `tools/offrails-gen/Cargo.toml` (+ its `Cargo.lock`) together, and commit (`release.sh` refuses a mismatch: offrails-gen's version is in Cargo's fingerprint, so an app's cached `cargo offrails` binary is rebuilt for the new release).
 3. `tools/release/release.sh --dry-run` to check, then `tools/release/release.sh`. It builds a reproducible `rustoffrails.tar.gz` (the whole framework, skills and hooks included), `install.sh` and `checksums.txt`, tags `v<version>`, and creates the GitHub release with `gh`. `install.sh` downloads `releases/latest/download/…`, so a release is all it takes.
-4. Publish the release's `install.sh` at `https://rustoffrails.org/install.sh` (the website serves it).
-5. `claude plugin tag --push` for the plugin marketplace.
+4. `claude plugin tag --push` for the plugin marketplace.
 
 Installer tests: `tools/ci/test-install.sh` (local shells + clean Linux containers; `--full` also runs the real rustup + cargo-binstall path).
 
-Template tests: `TEST_DATABASE_URL=postgres://… tools/ci/test-template.sh` (generates the bare app, every part, parts added one by one, every generator and every snippet; the Definition of Done on SQLite and Postgres and the memory budget). Parts come from the samples repo: `tools/sync-parts.sh <samples checkout> <ref>`, never edited here.
+Template tests: `TEST_DATABASE_URL=postgres://… tools/ci/test-template.sh` (generates the bare app, every part, parts added one by one, every generator and every snippet; the Definition of Done on SQLite and Postgres and the memory budget). Parts are maintained here, in `template/parts/` ([upstream](UPSTREAM.md)).
 
 Installed plugins update only when the version changes.
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rust off Rails installer.
 #
-#   curl -fsSL https://rustoffrails.org/install.sh | sh
+#   curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh
 #
 # What it does (read INSTALL.md for the long version):
 #   1. checks for Rust (offers rustup if missing) and installs the cargo tools the framework uses
@@ -28,7 +28,7 @@
 
 set -eu
 
-REPO="rust-off-rails/rustoffrails"
+REPO="LeeSomm/rustoffrails"
 OFFRAILS_HOME="${OFFRAILS_HOME:-$HOME/.offrails}"
 BIN_DIR="${OFFRAILS_BIN_DIR:-$HOME/.local/bin}"
 ASSET="rustoffrails.tar.gz"
@@ -59,7 +59,7 @@ pretty() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%
 
 usage() {
   cat <<'USAGE'
-Rust off Rails installer: curl -fsSL https://rustoffrails.org/install.sh | sh
+Rust off Rails installer: curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh
 
 Options:
   -y, --yes          answer yes to every question (non-interactive)
@@ -328,6 +328,6 @@ else
   say ""
   say "  Start an app:   ${B}offrails new bookshelf \"people track the books they've read\"${N}"
   say "  Check setup:    offrails doctor"
-  say "  Learn:          https://rustoffrails.org/start"
+  say "  Learn:          https://github.com/LeeSomm/rustoffrails"
 fi
 say ""

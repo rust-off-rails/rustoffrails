@@ -125,6 +125,7 @@ Plus, each with the command that proves it (paste its output, or say which item 
 2026-10-13: board cards load lazily past 50 (because boards with 400 cards took 2 s; spec: product/features/boards.md)
 ```
 
+- **Keeping it readable:** past 40 KB (`offrails-check` warns), split it by topic. Move the lines **unedited** into `docs/decisions/<topic>.md` (`access.md`, `ci.md`…), oldest first, and start `docs/decisions.md` with `## In force`: one line per topic saying what holds now, with a link. New lines still go at the end of `docs/decisions.md`; `installed sample …` lines stay there (`cargo offrails` reads them). Read the index and your topic's file before a change, not everything.
 - **Superseding:** never edit or delete an old line. Add a new one that names it: `2026-11-02: supersedes 2026-10-13 (lazy cards): HTTP/2 fixed the stall, cards load eagerly again`. A reader takes the newest line on a topic.
 - **Workarounds** (retries, watchdogs, caps, fallbacks, raised limits) cite the evidence and the cause they cover for ([evidence first](#when-something-fails)). When the cause is fixed, the line is superseded and the workaround removed in the same change.
 - **Upgrades** reconcile this file: a decision that a new framework release makes obsolete gets a superseding line ([upgrade](generators/upgrade.md)).

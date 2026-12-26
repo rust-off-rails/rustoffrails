@@ -490,7 +490,7 @@ Details:
   - set `publish = false` on the app and migration crates and ignore private crates' licenses (`[licenses.private] ignore = true`), so only dependencies are judged;
   - crates that healthy dependencies pull in transitively (`lazy_static`, `once_cell`, `async-trait`, `log`) are banned as **direct** dependencies only, which the plugin hook and `/offrails:doctor` check against `Cargo.toml`;
   - everything else on the banned list is denied anywhere in the tree, plus `openssl`, `openssl-sys` and `native-tls` (rustls only).
-- **Advisory ignores** in `deny.toml` need an id, a reason ("not reachable because …") and a recheck date.
+- **Advisory ignores** in `deny.toml` need an id, a reason ("not reachable because …") and `recheck YYYY-MM-DD`. Past that date `offrails-check` fails: look again, then drop the entry or say what you found and set a new date.
 - **gitleaks:**
   - the allowlist covers build and runtime directories only (`target/`, `storage/`, `node_modules/`, `web/dist/`, `static/vendor/`);
   - a known-public value (an RFC test vector) gets `// gitleaks:allow` **on the same line**, so move it into a one-line `const`.
