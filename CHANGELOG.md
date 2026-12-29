@@ -6,6 +6,38 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## 0.8.0 (unreleased)
+
+### What's new
+
+- **Send email through Pombo with one API key.** `cargo offrails add pombo` adds [Pombo](https://flypombo.com), the email tool we recommend, next to SMTP. Your mailers, templates and previews don't change. A retry doesn't send the email twice, and `app task pombo_check you@example.com` proves the setup.
+- **Tell Pombo what happens in your app.** `track_later(&txn, "signup", &user.email, json!({}))` queues an event in your transaction, so a welcome sequence can start from it.
+- **`deliver_later` ships as tested code** with the `pombo` part, instead of being typed from the guide.
+- **Kamal is the deployment we recommend.** The interview offers it first, and Fly.io, Railway and Render stay supported.
+
+### Breaking changes
+
+None. SMTP works as before, and nothing changes for an app that doesn't add the new part.
+
+### Upgrading
+
+**Upgrading an app to 0.8.0, in order** (the entries below have the Detect/Converge/Prove; [upgrade](generators/upgrade.md) is the whole procedure):
+
+1. Apps on 0.7.6 or older: do the 0.7.7 steps first (they're security fixes).
+2. Apps with `auth-magic-link`: add `/login_links/{token}` to `TOKEN_ROUTES` (the installer entry below).
+3. Apps with the `mailer` part: `cargo offrails update-part mailer` (below). Needed before `pombo`, optional otherwise.
+4. Apps with the `jobs` part: the one-line clippy fix for Rust 1.101 (below).
+5. If the app has no email provider yet, or the human wants to change: offer `cargo offrails add pombo`.
+6. `cargo offrails verify --fast`.
+
+### Full list of changes
+
+- **New part `pombo`** (`template/parts/pombo`; [mailers](guides/mailers.md#pombo)): `kernel::pombo`, `Mailer::Pombo`, `deliver_later`, `deliver_later_until`, `track_later`, `app task pombo_check`. Depends on `mailer` and `jobs`. Production uses it when `POMBO_API_KEY` is set; with `SMTP_URL` set too, the app asks for `MAILER=pombo` or `MAILER=smtp` at boot. *App migration:* *Detect:* the `EMAIL` line in `AGENTS.md` says `not yet (logged only)`, or the human asks for Pombo. *Converge:* `cargo offrails add pombo`; an app that already has `src/jobs/deliver_email.rs` from the guide keeps its worker name `deliver_email`, so queued rows still decode: delete the app's own copy and its lines in `src/jobs/mod.rs` and `src/mailers/mod.rs` first, then put back any change the app made. *Prove:* `cargo nextest run pombo`, then `app task pombo_check <address>` where the app is deployed.
+- **`mailer` part: room for other ways to deliver.** `select_mailer` moved from `src/state.rs` to `src/mailers/select.rs` (`state::select_mailer` still works), `kernel::mailer::NAMES` lists what `MAILER` accepts, and `Email` has an optional `key` that identifies it across retries (`#[serde(default)]`, so queued rows still decode). *App migration:* *Detect:* `src/mailers/` exists and has no `select.rs`. *Converge:* `cargo offrails update-part mailer --framework <0.8.0>`; if `state.rs` keeps its own `select_mailer`, move its body to `src/mailers/select.rs` and leave `pub use crate::mailers::select::select_mailer;`. *Prove:* `cargo nextest run mailer`.
+- **The installer no longer skips a line it finds elsewhere in the file** (`tools/offrails-gen`). `add` and `new` treated a part's line as already there when the same text appeared anywhere in the file. In apps with `auth-magic-link` that left `/login_links/{token}` out of `TOKEN_ROUTES`; the tokens were still redacted in logs by the rule for long random values. *App migration:* *Detect:* the app has `src/controllers/login_links.rs` and `TOKEN_ROUTES` in `src/kernel/redact.rs` doesn't list `/login_links/{token}`. *Converge:* add `"/login_links/{token}",` above the `samples: token routes` anchor. *Prove:* `cargo nextest run logs`.
+- **`jobs` part: passes clippy on Rust 1.101.** The new release flags one line in `src/kernel/jobs/admin.rs` (`unnecessary_lazy_evaluations`), so `verify` fails in every app with the part. *App migration:* *Detect:* `grep -n 'then(|| acc.completed' src/kernel/jobs/admin.rs`. *Converge:* `.then_some(acc.completed as f64 * 100.0 / total as f64)`. *Prove:* `cargo clippy --all-targets -- -D warnings`.
+- **Kamal recommended** (`interview.md`, `guides/deployment.md`). The deploy question lists Kamal first, and the example no longer publishes Postgres on a port of the server, which clashed when two apps shared one. *App migration:* *Detect:* `grep -n '127.0.0.1:5432' config/deploy.yml`. *Converge:* remove the accessory's `port:` line if nothing on the server connects to it from outside Docker, then `kamal accessory reboot db` (a short database restart: ask the human first). *Prove:* `/up` answers after the reboot.
+
 ## 0.7.8 (2026-12-22)
 
 ### What's new

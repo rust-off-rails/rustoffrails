@@ -180,7 +180,7 @@ After `cargo fmt --all`, none may trail code: `grep -rnE '[^[:space:]].*(//|\{#|
 | `.github/workflows/ci.yml` | SQLite (with `offrails-check` first), Postgres, security (cargo-deny + gitleaks) and Docker (boots the production image, ZAP baseline) jobs ([testing](../guides/testing.md#ci)) |
 | `deny.toml`, `.gitleaks.toml`, `.zap/rules.tsv`, `.github/dependabot.yml` | [security](../guides/security.md#automated-enforcement) |
 
-Deploy config only for the chosen `DEPLOY_TARGET` ([deployment](../guides/deployment.md)); none for "decide later".
+Deploy config only for the chosen `DEPLOY_TARGET` ([deployment](../guides/deployment.md)); none when it is `later`.
 
 ### Tests
 

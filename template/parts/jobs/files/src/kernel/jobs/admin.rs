@@ -435,7 +435,7 @@ pub async fn worker_stats(
                 worker,
                 completed: acc.completed,
                 failed: acc.failed,
-                success_pct: (total > 0).then(|| acc.completed as f64 * 100.0 / total as f64),
+                success_pct: (total > 0).then_some(acc.completed as f64 * 100.0 / total as f64),
                 run_p50_ms: percentile(&acc.runs, 50),
                 run_p95_ms: percentile(&acc.runs, 95),
                 wait_p95_ms: percentile(&acc.waits, 95),

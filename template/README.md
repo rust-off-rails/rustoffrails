@@ -68,6 +68,7 @@ The agent decides which parts the app needs from what the human said and the spe
 |---|---|---|
 | Every app (development only; a read-only subset for admins in production) | `dev-dashboard` | Live charts, request traces, SQL with N+1 detection, logs, schema: how agents and humans see the running app |
 | Sends any email: sign-in links, notifications, digests, receipts, a contact form | `mailer` + `dev-mailbox` | Templated HTML + text mail with SMTP in production, and every email visible at `/dev/mailbox` in development |
+| Email in production, and the human chose Pombo ([interview](../interview.md), the recommended answer) | `pombo` | Sends through [Pombo](https://flypombo.com) with one API key: the app's own templates, retries that don't send twice, app events that start sequences, a command that proves the setup. Brings `mailer` and `jobs`. Leave it out when they have an SMTP provider: `mailer` alone does that |
 | Anything slow, retried, scheduled or sent later: emails in the background, imports, digests, reminders, cleanups, webhooks out | `jobs` + `jobs-dashboard` | A database-backed queue with retries, cron and an `/admin/jobs` console; no extra infrastructure |
 | People sign in (any `ACCOUNTS` but `none`) | `auth-core` + one method | Users, database sessions, the account security page; brings `mailer` and `dev-mailbox` |
 | `ACCOUNTS: magic-link` (or `magic-link invite`) | `auth-magic-link` | Emailed link plus a 6-digit code |

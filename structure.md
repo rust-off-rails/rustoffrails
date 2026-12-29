@@ -36,7 +36,7 @@ myapp/
 │   ├── main.rs                # clap CLI: serve | worker | db … | routes | task … | jobs … | health  (the `bin/rails`)
 │   ├── lib.rs                 # pub mod declarations only
 │   ├── config.rs              # Config struct, parsed from env once
-│   ├── state.rs               # AppState (Clone) + AppState::new(config, db): db, config, mailer, cache, assets, rate_limit (+ storage, pubsub on first use); select_mailer
+│   ├── state.rs               # AppState (Clone) + AppState::new(config, db): db, config, mailer, cache, assets, rate_limit (+ storage, pubsub on first use)
 │   ├── routes.rs              # THE router + middleware + paths:: helpers + ROUTES (the app's table + each feature's) with Access levels (config/routes.rb)
 │   ├── routes/                # one file per feature: <feature>.rs = its router(), paths::, ROUTES rows; wired into routes.rs by 4 lines marked `// <feature>`
 │   ├── error.rs               # AppError + IntoResponse + ResponseFlavor + shape_errors middleware
@@ -60,7 +60,7 @@ myapp/
 │   │                          #   api:     #[derive(Serialize, ToSchema)] JSON bodies (PostJson, PostBody, PostsPage + PageInfo)
 │   ├── graphql/               # API: graphql|both: mod.rs (schema, limits, Viewer, gql_error), query.rs, mutation.rs, types.rs, loaders.rs
 │   ├── jobs/                  # app/jobs: one file per worker + mod.rs (Worker trait, dispatch) + recurring.rs
-│   ├── mailers/               # app/mailers: mod.rs (deliver_later, deliver_later_until), previews.rs (PREVIEWS), one file per mailer
+│   ├── mailers/               # app/mailers: mod.rs (deliver_later, deliver_later_until), select.rs (select_mailer), previews.rs (PREVIEWS), one file per mailer
 │   ├── channels/              # app/channels: mod.rs (GET /streams/{stream} + authorize_stream; GET /socket, AppRoom, impl Channels) + one authorizer per resource + <topic>_room.rs per room
 │   ├── policies/              # authorization: mod.rs (authorize) + <plural>.rs (can_* fns + truth-table tests)
 │   ├── tasks/                 # lib/tasks: `app task <name>`; seed.rs is db/seeds.rb

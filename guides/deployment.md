@@ -2,7 +2,7 @@
 
 > **TL;DR**
 > - One Docker image runs web, worker and migrations; `bin/docker-entrypoint` runs `app db migrate`, then the command. `/up` is the health check.
-> - Generate config only for the chosen `DEPLOY_TARGET` (Kamal, Fly, Render, Railway); `docker compose up` runs the whole app locally.
+> - We recommend [Kamal](#kamal-2-configdeployyml) on your own server. Generate config only for the chosen `DEPLOY_TARGET` (Kamal, Fly, Render, Railway); `docker compose up` runs the whole app locally.
 > - Schema changes are expand → migrate → contract; SQLite in production means one machine with a volume and backups.
 > - Before deploying: green DoD, **green CI on the exact commit**, the image builds and answers `/up`, every env var is in `.env.example` + `Config` + the deploy config. Outward-facing steps need the human's yes.
 > - Behind Cloudflare: turn off script injection (Web Analytics, Rocket Loader, email obfuscation) instead of loosening the CSP. Open-source apps keep the real deploy config git-ignored.
@@ -406,10 +406,12 @@ Only for apps with channel rooms ([channels](channels.md)). SSE signals need non
 
 | `PROD_DATABASE` | Setup |
 |-----------------|-------|
-| Postgres (default) | Managed Postgres from the platform. It provides `DATABASE_URL`. Run web and worker as separate processes |
+| Postgres (default) | Managed Postgres from the platform, which provides `DATABASE_URL`. With Kamal, a managed one or the `db` accessory on your server ([Kamal](#kamal-2-configdeployyml)). Run web and worker as separate processes |
 | SQLite | **Exactly one machine.** Persistent volume mounted at `/data`. `DATABASE_URL=sqlite:///data/production.sqlite3?mode=rwc`. `APP_INLINE_WORKER=true` (no separate worker). Backups: Litestream to S3-compatible storage, or the platform's volume snapshots, decided with the human and logged |
 
 ## Targets
+
+**We recommend Kamal** on a server you rent: it deploys the same Docker image, one server can run several apps, and you can move to another host without changing the app. You look after the server (updates, backups). If you'd rather not, Fly.io, Render and Railway are fully supported below.
 
 ### Fly.io (`fly.toml`)
 
@@ -485,13 +487,12 @@ env:
     APP_URL: https://myapp.example.com
     APP_TRUSTED_PROXY: "true"           # the proxy in front appends the client IP; 2 hops when Cloudflare/Caddy sits in front too
     SKIP_MIGRATIONS: "true"             # the pre-deploy hook migrates once (below)
-  secret: [DATABASE_URL, SMTP_URL, APP_ADMIN_PASSWORD]
+  secret: [DATABASE_URL, SMTP_URL, APP_ADMIN_PASSWORD]   # POMBO_API_KEY instead of SMTP_URL with the pombo part
 volumes: ["myapp_data:/data"]           # SQLite and/or local storage
-accessories:                            # only if self-hosting Postgres
+accessories:                            # only if self-hosting Postgres; no `port:`, the app reaches it as myapp-db
   db:
     image: postgres:17
     host: 203.0.113.10
-    port: "127.0.0.1:5432:5432"
     env:
       clear: { POSTGRES_DB: myapp_production }
       secret: [POSTGRES_PASSWORD]

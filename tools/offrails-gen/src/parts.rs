@@ -324,7 +324,8 @@ pub fn heal_anchor(file: &str, anchor: &str) -> Option<String> {
 }
 
 /// Insert `text` above the anchor line in `file`, indented like it. Idempotent: when the text's
-/// non-blank lines already appear together in the file, nothing changes. Returns whether it changed.
+/// non-blank lines already appear together above the anchor, nothing changes. Returns whether it
+/// changed.
 pub fn insert_at(file: &str, anchor: &str, text: &str) -> Option<String> {
     let want: String = text
         .lines()
@@ -332,8 +333,12 @@ pub fn insert_at(file: &str, anchor: &str, text: &str) -> Option<String> {
         .filter(|l| !l.is_empty())
         .map(|l| format!("{l}\n"))
         .collect();
+    // WHY: only what stands above the anchor counts, which is where a wire goes. The same words
+    // further down are another thing (`"pombo",` ends the `kind()` arm below `NAMES`; a test in
+    // redact.rs lists `"/login_links/{token}",`), and counting them left the wire out.
     let have: String = file
         .lines()
+        .take_while(|l| !is_anchor_line(l, anchor))
         .map(trim)
         .filter(|l| !l.is_empty())
         .map(|l| format!("{l}\n"))
@@ -677,6 +682,17 @@ fn update_header(app: &Path, part: &str) -> Result<()> {
                 "dev: local mailbox (/dev/mailbox); prod: not yet (logged only)",
             );
         }
+        // `mailer` came first and wrote "not yet"; an app already on SMTP keeps what it says.
+        "pombo"
+            if util::header_value(&text, "EMAIL")
+                .is_none_or(|v| v.starts_with("none") || v.contains("not yet")) =>
+        {
+            util::set_header(
+                &mut text,
+                "EMAIL",
+                "dev: local mailbox (/dev/mailbox); prod: pombo",
+            );
+        }
         "auth-password" | "auth-magic-link" => {
             let value = util::header_value(&text, "ACCOUNTS").unwrap_or_default();
             let method = if part == "auth-password" {
@@ -925,6 +941,49 @@ mod tests {
         );
         assert!(insert_at(&once, "things", "a();\nb();\n").is_none());
         assert!(insert_at(file, "other", "a();\n").is_none());
+    }
+
+    #[test]
+    fn the_same_text_below_the_anchor_is_not_the_wire() {
+        // A match arm further down ends in the wire's text, and a test lists the same line.
+        let file = "const NAMES: &[&str] = &[\n    \"smtp\",\n    // samples: names\n];\nfn kind() {\n    X => \"pombo\",\n}\nmod tests {\n    \"pombo\",\n}\n";
+        let once = insert_at(file, "names", "\"pombo\",\n").unwrap();
+        assert!(once.starts_with(
+            "const NAMES: &[&str] = &[\n    \"smtp\",\n    \"pombo\",\n    // samples: names\n"
+        ));
+        assert!(insert_at(&once, "names", "\"pombo\",\n").is_none());
+        // rustfmt joins short array items onto one line: still there.
+        let joined = once.replace("\"smtp\",\n    \"pombo\",", "\"smtp\", \"pombo\",");
+        assert!(insert_at(&joined, "names", "\"pombo\",\n").is_none());
+    }
+
+    #[test]
+    fn pombo_sets_the_email_header_unless_the_app_names_a_provider() {
+        let dir = std::env::temp_dir().join(format!("offrails-gen-header-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let header = |email: &str, parts: &[&str]| {
+            let text = format!("```\nAPP:            x\nEMAIL:          {email}\n```\n");
+            std::fs::write(dir.join("AGENTS.md"), text).unwrap();
+            for part in parts {
+                update_header(&dir, part).unwrap();
+            }
+            let text = std::fs::read_to_string(dir.join("AGENTS.md")).unwrap();
+            util::header_value(&text, "EMAIL").unwrap()
+        };
+        let pombo = "dev: local mailbox (/dev/mailbox); prod: pombo";
+        // A new app: `mailer` comes first as a dependency, then `pombo`.
+        assert_eq!(header("none (no mailer yet)", &["mailer", "pombo"]), pombo);
+        assert_eq!(
+            header(
+                "dev: local mailbox (/dev/mailbox); prod: not yet (logged only)",
+                &["pombo"]
+            ),
+            pombo
+        );
+        // An app already on SMTP keeps what it says: the human switches by hand.
+        let smtp = "dev: local mailbox (/dev/mailbox); prod: smtp via Postmark";
+        assert_eq!(header(smtp, &["mailer", "pombo"]), smtp);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

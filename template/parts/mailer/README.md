@@ -30,7 +30,7 @@ By hand, in the app root:
    - `src/kernel/mod.rs`: `pub mod mailbox;` and `pub mod mailer;`.
    - `src/lib.rs`: `pub mod mailers;`.
    - `src/config.rs`: a `pub mail: MailConfig` field on `Config`; `d.field("mail", &self.mail)` in its `Debug`; `let mail = MailConfig::from_env(env)?;` in `from_env`, `mail,` in its `Self { … }`, `mail: MailConfig::test(),` in `Config::test()`; and the `MailConfig` struct with its `impl` and redacting `Debug` at the end of the file (the text is in `sample.toml`).
-   - `src/state.rs`: a `pub mailer: crate::kernel::mailer::Mailer` field, `let mailer = select_mailer(&config, &db)?;` before the struct is built, `mailer,` in it, and the `select_mailer` function.
+   - `src/state.rs`: a `pub mailer: crate::kernel::mailer::Mailer` field, `let mailer = select_mailer(&config, &db)?;` before the struct is built, `mailer,` in it, and the re-export of `select_mailer` (`src/mailers/select.rs`).
    - `migration/src/lib.rs`: `mod m20261016_000100_create_mailbox_messages;` and `Box::new(m20261016_000100_create_mailbox_messages::Migration),` in `migrations()`.
    - `src/tasks/mod.rs`: `pub mod send_test_email;` and the `"send_test_email" => send_test_email::run(state, args).await,` arm.
    - `src/controllers/dev.rs`: the `SMTP_URL` / `MAILER` / `MAIL_FROM` facts on `/dev/system`.
@@ -44,7 +44,7 @@ By hand, in the app root:
 
 - Set `SMTP_URL` and `MAIL_FROM` in the deploy configuration; until then production logs mail instead of sending it. Prove it from the server: `app task send_test_email you@example.com`.
 - Update the `EMAIL:` line in `AGENTS.md` (`dev: local mailbox (/dev/mailbox); prod: smtp via <provider>`).
-- Request handlers send through a job, not `state.mailer.deliver(..)` directly: install the jobs sample for `mailers::deliver_later`. Until then, deliver from tasks and jobs only.
+- Request handlers send through a job, not `state.mailer.deliver(..)` directly: install the [jobs](../jobs/) sample and deliver from a job. `mailers::deliver_later` comes with the [pombo](../pombo/) sample, or from the mailers guide.
 - Install [dev-mailbox](../dev-mailbox/) to read development mail.
 
 ## Adapting it
@@ -65,7 +65,7 @@ By hand, in the app root:
 
 ## How it works
 
-`state::select_mailer` picks the adapter once at boot:
+`select_mailer` (`src/mailers/select.rs`) picks the adapter once at boot:
 
 | `APP_ENV` | `MAILER` | Adapter |
 |-----------|----------|---------|

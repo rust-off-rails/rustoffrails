@@ -45,7 +45,7 @@ pub struct Config {
     pub refresh_wait: Duration,       // not an env var: 5 s (Config::test(): 100 ms); how long a live re-fetch waits at the gate before 503 (realtime.md)
     pub admin_password: Option<String>, // APP_ADMIN_PASSWORD: HTTP Basic for /admin/jobs when the app has no admin role
     pub smtp_url: Option<String>,     // SMTP_URL: production delivery (ignored in development unless MAILER=smtp)
-    pub mailer: Option<String>,       // MAILER = smtp | local | log: overrides the per-environment default (mailers.md)
+    pub mailer: Option<String>,       // MAILER = smtp | local | log (| pombo with the pombo part): overrides the per-environment default (mailers.md)
     pub mail_from: String,            // MAIL_FROM, default "<App> <no-reply@localhost>"
     pub trusted_proxy: bool,          // APP_TRUSTED_PROXY: read the client IP from X-Forwarded-For (required behind any proxy; rate limiting)
     pub trusted_proxy_hops: u8,       // APP_TRUSTED_PROXY_HOPS (default 1): how many proxies append to the header; the client is that many hops from the right
@@ -188,16 +188,16 @@ fn development_binds_loopback_unless_told_otherwise() {
 Put it in one place, as a `match`:
 
 ```rust
-// src/state.rs: select_mailer(&config, &db). The kernel only has constructors (Mailer::smtp/local/memory, Mailer::Log).
+// src/mailers/select.rs: select_mailer(&config, &db). The kernel only has constructors (Mailer::smtp/local/memory, Mailer::Log).
 Ok(match (c.env, c.mailer.as_deref()) {
     (AppEnv::Test, _) => Mailer::memory(),
     (_, Some("smtp")) => smtp(from)?,                           // needs SMTP_URL: try real delivery from development
     (_, Some("local")) => Mailer::local(db.clone(), from),
     (_, Some("log")) => Mailer::Log,
-    (_, Some(other)) => anyhow::bail!("MAILER must be smtp, local or log (got {other:?})"),
+    (_, Some(other)) => anyhow::bail!("unknown MAILER {other:?}"),   // MailConfig::from_env already refused it
     (AppEnv::Development, None) => Mailer::local(db.clone(), from),   // ALWAYS the dev mailbox, even with SMTP_URL set
     (AppEnv::Production, None) if c.smtp_url.is_some() => smtp(from)?,
-    (AppEnv::Production, None) => Mailer::Log,                  // EMAIL: not yet (logged only)
+    (AppEnv::Production, None) => Mailer::Log,                  // EMAIL: not yet (logged only); the pombo part adds its own arms
 })
 ```
 
@@ -237,6 +237,7 @@ APP_JOBS_SHUTDOWN_GRACE=25
 # --- email: development always uses the dev mailbox (/dev/mailbox); SMTP_URL is for production ---
 # SMTP_URL=smtps://user:pass@smtp.provider.com:465
 # MAILER=smtp                  # only to try real delivery from development (needs SMTP_URL)
+# POMBO_API_KEY=pombo_...      # with the pombo part: production sends through Pombo instead of SMTP
 MAIL_FROM="Myapp <no-reply@localhost>"
 # --- storage (added with the first attachment field) ---
 # STORAGE_SERVICE=local

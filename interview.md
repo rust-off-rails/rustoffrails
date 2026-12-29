@@ -41,12 +41,17 @@ Rails asked its questions through `rails new` flags. Off Rails asks them in conv
 
    **UI library** (ask only when the answer is `inertia`, `spa`, or htmx with islands; fold it into the same message): a) React (Recommended: the largest ecosystem) b) Svelte (smaller bundles, less code). Record it as `UI_LIBRARY`. If the human names a library while answering the frontend question ("Svelte please"), don't ask again.
 2. **Production database:**
-   a) Postgres, managed by the host (Recommended)
+   a) Postgres: run by Kamal next to the app, or managed by the host (Recommended)
    b) SQLite on the server's disk (single server, cheapest, Rails 8 style)
 3. **Deploy target:**
-   a) Decide later. I'll make it Docker-ready (Recommended if unsure)
-   b) Fly.io  c) Your own server via Kamal  d) Railway  e) Render
-4. **Email (production):** a) Not needed yet (Recommended) b) Yes, provider decided later (logged only in production until then) c) Yes, using: ___. In development every email goes to the dev mailbox (/dev/mailbox) regardless
+   a) Your own server with Kamal, the way we recommend: one server can run several apps (Recommended)
+   b) Fly.io  c) Railway  d) Render
+   e) No target yet (`DEPLOY_TARGET: later`): the app still gets its Dockerfile
+4. **Email (production):** ask when the app sends any (accounts do: sign-in links, resets):
+   a) Pombo, the tool we recommend: one API key, retries that don't send twice, and room for welcome sequences later (Recommended)
+   b) Your own SMTP server or provider: ___
+   c) Decide later (production only logs email until then)
+   The app's code is the same for all three, and switching later is one setting. In development every email goes to the dev mailbox (/dev/mailbox) regardless. An app that sends no email skips the question
 
 ### Round 3: features (ask only those the description hints at)
 
@@ -63,7 +68,7 @@ Rails asked its questions through `rails new` flags. Off Rails asks them in conv
 Present a compact plan and wait for a yes:
 
 ```
-Bookshelf: frontend htmx, Postgres in prod (SQLite locally), deploy later
+Bookshelf: frontend htmx, Postgres in prod (SQLite locally), deploy with Kamal
 Accounts: email+password, public sign-up; each user owns their books
 Resources:
   Book    title, author, published_on (date), rating (1–5), belongs to User
@@ -73,11 +78,12 @@ Jobs:    email book owner on new review
 Assumed: reviews editable by author only; deleting a book deletes its reviews
 ```
 
-**Parts, proposed with the plan (the default path).** Every app starts from the tested template, plus the parts its product needs: tested, security-reviewed code for the mailer and dev mailbox, the job queue and its dashboard, accounts (password, magic link + code, TOTP two-factor, an account security page), realtime channels with presence, and a LiveDashboard-style dev dashboard ([template → choosing parts](template/README.md#choosing-parts)). **You decide which ones from what the human said**, using that table: `dev-dashboard` for every app; `mailer` + `dev-mailbox` when anything sends email (sign-in links count); `jobs` + `jobs-dashboard` when anything is slow, retried or scheduled; `auth-core` + the method matching `ACCOUNTS`; `realtime` for chat, presence or pushed updates; `webhooks` when another service posts events to the app (payments, GitHub). Nothing the spec doesn't imply. Put the list in the plan, one line of reason each, with the link, and let the human confirm or adjust in the same yes:
+**Parts, proposed with the plan (the default path).** Every app starts from the tested template, plus the parts its product needs: tested, security-reviewed code for the mailer and dev mailbox, the job queue and its dashboard, accounts (password, magic link + code, TOTP two-factor, an account security page), realtime channels with presence, and a LiveDashboard-style dev dashboard ([template → choosing parts](template/README.md#choosing-parts)). **You decide which ones from what the human said**, using that table: `dev-dashboard` for every app; `mailer` + `dev-mailbox` when anything sends email (sign-in links count); `pombo` when the answer to the email question was Pombo; `jobs` + `jobs-dashboard` when anything is slow, retried or scheduled; `auth-core` + the method matching `ACCOUNTS`; `realtime` for chat, presence or pushed updates; `webhooks` when another service posts events to the app (payments, GitHub). Nothing the spec doesn't imply. Put the list in the plan, one line of reason each, with the link, and let the human confirm or adjust in the same yes:
 
 ```
 Parts:   dev-dashboard      (every app: traces, SQL, logs in development)
          mailer, dev-mailbox (magic-link sign-in sends email; /dev/mailbox shows it)
+         pombo              (production email with one API key; you chose Pombo)
          auth-core, auth-magic-link (ACCOUNTS: magic-link)
          jobs, jobs-dashboard (the weekly digest is scheduled)
          See every screen first: https://github.com/rust-off-rails/samples
@@ -110,5 +116,5 @@ Sometimes the human isn't in the conversation: another agent, a ticket or a brie
 After any interview, update the files below. For a **new app** they don't exist yet: keep the answers in the conversation and write them when `generators/new.md` step 2 creates the files.
 
 - `product/README.md` → `## Decisions` (product answers, with date)
-- `AGENTS.md` (app root) → `FRONTEND_MODE`, `UI_LIBRARY`, `API`, `PROD_DATABASE`, `DEPLOY_TARGET`, `EMAIL` (development always delivers to the dev mailbox, so `EMAIL` records only the production choice: `dev: local mailbox (/dev/mailbox); prod: smtp via Postmark` or `…; prod: not yet (logged only)`. Never write "logged locally" or "files in storage/")
+- `AGENTS.md` (app root) → `FRONTEND_MODE`, `UI_LIBRARY`, `API`, `PROD_DATABASE`, `DEPLOY_TARGET`, `EMAIL` (development always delivers to the dev mailbox, so `EMAIL` records only the production choice: `dev: local mailbox (/dev/mailbox); prod: pombo`, `…; prod: smtp via Postmark` or `…; prod: not yet (logged only)`. Never write "logged locally" or "files in storage/")
 - `product/features/<feature>.md` → acceptance criteria and "Assumptions" for anything you assumed
